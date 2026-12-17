@@ -53,6 +53,14 @@ public class WLCSurface {
 	@Nullable
 	private WindowFramebuffer framebuffer = null;
 	
+	// Set when this surface (or anything below it) has content the compositor has
+	// not drawn yet. Root surfaces keep the tree-wide flag.
+	private boolean renderDirty = true;
+	
+	// Set when this surface had a frame callback request and the compositor has
+	// since presented it. Only such surfaces are told "you may draw again".
+	private boolean framePending = false;
+	
 	private WLCSurface(long handle) {
 		this.handle = handle;
 	}
@@ -76,8 +84,84 @@ public class WLCSurface {
 			destroyFramebuffer();
 			return;
 		}
+		
 		if(framebuffer == null) framebuffer = new WindowFramebuffer(this);
-		framebuffer.render();
+		
+		if(!renderDirty) return;                             // nothing changed, keep last frame
+		
+		if(framebuffer.render()) markFramePendingTree();
+	}
+	
+	// Mark this surface and everything above it as needing a redraw
+	protected void markRenderDirty() {
+		WLCSurface s = this;
+		while(s != null) {
+			s.renderDirty = true;
+			s = s.parent;
+		}
+	}
+	
+	public boolean isRenderDirty() {
+		return renderDirty;
+	}
+	
+	private void clearRenderDirtyTree() {
+		renderDirty = false;
+		for(WLCSurface child : children) child.clearRenderDirtyTree();
+	}
+	
+	// Called after a successful composite: everything in the tree is now on screen
+	public void onTreeComposited() {
+		clearRenderDirtyTree();
+		clearDamage();
+	}
+	
+	private void markFramePendingTree() {
+		framePending = true;
+		for(WLCSurface child : children) child.markFramePendingTree();
+	}
+	
+	// Whether this surface asked for a frame callback that we owe an answer to
+	public boolean consumeFramePending() {
+		boolean pending = framePending;
+		framePending = false;
+		return pending;
+	}
+	
+	// Minimum time between frame callbacks handed to a client. Clients animate at
+	// this rate instead of at Minecraft's render rate.
+	private static final long FRAME_INTERVAL_NS = 16_666_666L;   // ~60 Hz
+	public static final long SEEN_TIMEOUT_NS = 250_000_000L;     // window counts as on screen
+	
+	private long lastFrameNs = 0L;
+	
+	/* A surface gets told "draw now" when either
+	 * - it has unpublished content sitting in the compositor, or
+	 * - the compositor just presented it (framePending), or
+	 * - its framebuffer was drawn somewhere on screen recently and the pacing
+	 *   interval has passed. Windows nothing renders are left alone entirely,
+	 *   which lets their clients idle instead of redrawing forever.
+	 */
+	public boolean shouldReceiveFrame(long nowNs) {
+		if(framePending) {
+			framePending = false;
+			lastFrameNs = nowNs;
+			return true;
+		}
+		
+		WindowFramebuffer fb = getFramebuffer();
+		if(fb != null) {
+			if(!fb.wasDrawnRecently(nowNs)) return false;
+		}
+		else if(renderDirty) {
+			return true;
+		}
+		
+		if(renderDirty) return true;
+		if(nowNs - lastFrameNs < FRAME_INTERVAL_NS) return false;
+		
+		lastFrameNs = nowNs;
+		return true;
 	}
 	
 	public WindowFramebuffer getFramebuffer() {
@@ -89,6 +173,7 @@ public class WLCSurface {
 	protected void attachShmBuffer(long ptr, int width, int height, int format, int stride) {
 		removeBuffer();
 		
+		markRenderDirty();
 		this.buffer = BufferTexture.createShmTexture(ptr, width, height, format, stride);
 		this.width = width;
 		this.height = height;
@@ -99,6 +184,7 @@ public class WLCSurface {
 	protected void attachSinglePixelBuffer(byte r, byte g, byte b, byte a) {
 		removeBuffer();
 		
+		markRenderDirty();
 		this.buffer = BufferTexture.createSinglePixelTexture(r, g, b, a);
 		this.width = 1;
 		this.height = 1;
@@ -109,6 +195,7 @@ public class WLCSurface {
 	protected void attachDmabuf(DmabufTexture dmabuf) {
 		removeBuffer();
 		
+		markRenderDirty();
 		this.buffer = dmabuf;
 		this.width = buffer.width;
 		this.height = buffer.height;
@@ -130,18 +217,21 @@ public class WLCSurface {
 	// Set viewport source dimensions
 	// Crops the surface to the specified rectangle.
 	protected void setViewportSrc(double x, double y, double width, double height) {
+		markRenderDirty();
 		this.sourceView = new ViewportSource(x, y, width, height);
 		this.width = (int) width;
 		this.height = (int) height;
 	}
 	
 	protected void unsetViewportSrc() {
+		markRenderDirty();
 		this.sourceView = null;
 	}
 	
 	// Set viewport destination dimensions
 	// Overrides this surfaces width & height values.
 	protected void setViewportDst(int width, int height) {
+		markRenderDirty();
 		this.width = width;
 		this.height = height;
 	}
@@ -154,6 +244,7 @@ public class WLCSurface {
 	protected void addSurfaceDamage(int x, int y, int width, int height) {
 		if(buffer == null) return;
 		
+		markRenderDirty();
 		this.surfaceDamage.add(new SurfaceDamage(x, y, width, height));
 		
 		double sourceX = 0;
@@ -178,6 +269,7 @@ public class WLCSurface {
 	protected void addBufferDamage(int x, int y, int width, int height) {
 		if(buffer == null) return;
 		
+		markRenderDirty();
 		bufferDamage.add(new BufferDamage(x, y, width, height));
 		
 		double sx = x;
@@ -203,6 +295,9 @@ public class WLCSurface {
 	}
 	
 	protected void calculateSubpos() {
+		int oldX = this.xSubpos;
+		int oldY = this.ySubpos;
+		
 		if(parent == null) {
 			this.xSubpos = 0;
 			this.ySubpos = 0;
@@ -214,6 +309,8 @@ public class WLCSurface {
 		for(WLCSurface child : children) {
 			child.calculateSubpos();
 		}
+		
+		if(this.xSubpos != oldX || this.ySubpos != oldY) markRenderDirty();
 	}
 	
 	public List<SurfaceDamage> getSurfaceDamage() {

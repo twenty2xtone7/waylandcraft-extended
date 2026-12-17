@@ -94,6 +94,10 @@ public class WindowFramebuffer implements FramebufferRenderable {
 	private FramebufferTexture texture = null;
 	private Identifier location = null;
 	
+	// Last time this framebuffer's texture was drawn to the screen. The render
+	// path touches it, so hidden windows fall out of the frame callback set.
+	private long lastDrawnNs = System.nanoTime();
+	
 	private GpuBuffer quadBuffer = null;
 	private int quadCapacity = 0;
 	
@@ -196,18 +200,31 @@ public class WindowFramebuffer implements FramebufferRenderable {
 		return "wayland-framebuffer-" + this.hashCode() + "-" + surfaceTree.hashCode();
 	}
 	
-	public void render() {
+	public void touch() {
+		this.lastDrawnNs = System.nanoTime();
+	}
+	
+	public boolean wasDrawnRecently(long nowNs) {
+		return nowNs - lastDrawnNs < dev.evvie.waylandcraft.bridge.WLCSurface.SEEN_TIMEOUT_NS;
+	}
+	
+	/* Returns true when a composite was actually performed. */
+	public boolean render() {
 		updateTarget();
-		if(target == null || tempTarget == null) return;
+		if(target == null || tempTarget == null) return false;
 		
 		PoseStack poseStack = new PoseStack();
 		poseStack.translate(-1.0, -1.0, 0.0);
 		poseStack.scale(2.0f / width, 2.0f / height, 1.0f);
 		
 		ArrayList<BufferDraw> draws = new ArrayList<>();
+		boolean anyAlpha = false;
 		for(WLCSurface surface : surfaceTree.getDrawTree()) {
 			BufferDraw draw = bakeSurface(surface, xoff + surface.xSubpos, yoff + surface.ySubpos);
-			if(draw != null) draws.add(draw);
+			if(draw != null) {
+				draws.add(draw);
+				anyAlpha |= draw.alpha();
+			}
 		}
 		
 		ensureUniformBuffer();
@@ -235,7 +252,11 @@ public class WindowFramebuffer implements FramebufferRenderable {
 			IndexType indexType = indices.type();
 			GpuSampler sampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST);
 			
-			try(RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(() -> "window framebuffer", tempTarget.getColorTextureView(), Optional.of(new Vector4f(0.0f, 0.0f, 0.0f, 0.0f)))) {
+			// Opaque-only frames need no unpremultiply step: composite straight into
+			// the published target and skip a fullscreen pass entirely.
+			TextureTarget passTarget = anyAlpha ? tempTarget : target;
+			
+			try(RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(() -> "window framebuffer", passTarget.getColorTextureView(), Optional.of(new Vector4f(0.0f, 0.0f, 0.0f, 0.0f)))) {
 				pass.setPipeline(RenderSystem.getCompiledPipeline(WINDOW_PIPELINE));
 				pass.setVertexBuffer(0, quadBuffer.slice());
 				pass.setIndexBuffer(indexBuffer, indexType);
@@ -248,13 +269,18 @@ public class WindowFramebuffer implements FramebufferRenderable {
 			}
 		}
 		
-		if(debugDamage) drawDebugDamage();
+		if(debugDamage && anyAlpha) drawDebugDamage();
 		
-		try(RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(() -> "window framebuffer unpremultiply", target.getColorTextureView(), Optional.empty())) {
-			pass.setPipeline(RenderSystem.getCompiledPipeline(UNPREMULTIPLY_PIPELINE));
-			pass.setUniform("Sampler0", tempTarget.getColorTextureView(), RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
-			pass.draw(3, 1, 0, 0);
+		if(anyAlpha) {
+			try(RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(() -> "window framebuffer unpremultiply", target.getColorTextureView(), Optional.empty())) {
+				pass.setPipeline(RenderSystem.getCompiledPipeline(UNPREMULTIPLY_PIPELINE));
+				pass.setUniform("Sampler0", tempTarget.getColorTextureView(), RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
+				pass.draw(3, 1, 0, 0);
+			}
 		}
+		
+		surfaceTree.onTreeComposited();
+		return true;
 	}
 	
 	private void drawDebugDamage() {

@@ -115,9 +115,11 @@ public class WaylandCraftBridge {
 		// Update focus order of toplevels
 		updateFocusOrder();
 		
-		// Do client frame callbacks
+		// Do client frame callbacks. Paced, and skipped entirely for windows that
+		// nothing on screen draws, so idle clients stay idle.
+		long nowNs = System.nanoTime();
 		for(WLCSurface surface : surfaces) {
-			surface.sendFrame();
+			if(surface.shouldReceiveFrame(nowNs)) surface.sendFrame();
 		}
 		
 		// Flush outgoing display buffers

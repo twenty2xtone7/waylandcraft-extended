@@ -18,6 +18,7 @@ use jni::{
 };
 use smithay::{
     backend::allocator::Buffer,
+    wayland::compositor::Damage,
     reexports::wayland_server::{
         Resource, Weak, protocol::wl_buffer::WlBuffer,
         protocol::wl_surface::WlSurface,
@@ -313,6 +314,28 @@ fn update_surface_data<'local>(
 
     if let Some(dst) = vp_data.dst {
         jsurface.set_viewport_dst(env, dst.w, dst.h)?;
+    }
+
+    // Hand the client's damage rectangles over to the compositor host so it can
+    // skip repainting surfaces that did not change.
+    let damage: Vec<Damage> = attr.damage.drain(..).collect();
+    for d in damage {
+        match d {
+            Damage::Surface(rect) => jsurface.add_surface_damage(
+                env,
+                rect.loc.x,
+                rect.loc.y,
+                rect.size.w,
+                rect.size.h,
+            )?,
+            Damage::Buffer(rect) => jsurface.add_buffer_damage(
+                env,
+                rect.loc.x,
+                rect.loc.y,
+                rect.size.w,
+                rect.size.h,
+            )?,
+        }
     }
 
     Ok(())

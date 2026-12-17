@@ -147,6 +147,7 @@ public class RenderUtils {
 	
 	public static void renderFramebuffer(WindowFramebuffer framebuffer, PoseStack poseStack, SubmitNodeCollector collector, boolean cutout, Vec3 origin, Vec3 spanX, Vec3 spanY) {
 		if(!framebuffer.isValid()) return;
+		framebuffer.touch();
 		
 		if(IrisCompat.isShaderActive()) {
 			int light = LightCoordsUtil.FULL_SKY;
@@ -232,6 +233,7 @@ public class RenderUtils {
 	
 	public static void renderFramebuffer2D(GuiGraphicsExtractor context, WindowFramebuffer framebuffer, int x, int y, int w, int h) {
 		if(!framebuffer.isValid()) return;
+		framebuffer.touch();
 		context.blit(framebuffer.getTextureLocation(), x, y, x + w, y + h, 0.0f, 1.0f, 0.0f, 1.0f);
 	}
 	
