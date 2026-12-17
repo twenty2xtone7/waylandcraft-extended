@@ -26,6 +26,7 @@ import com.mojang.renderpearl.api.pipeline.UniformType;
 import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.textures.FilterMode;
+import com.mojang.renderpearl.api.textures.GpuSampler;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
@@ -93,6 +94,13 @@ public class WindowFramebuffer implements FramebufferRenderable {
 	private FramebufferTexture texture = null;
 	private Identifier location = null;
 	
+	private GpuBuffer quadBuffer = null;
+	private int quadCapacity = 0;
+	
+	private static final int VERTEX_SIZE = DefaultVertexFormat.POSITION_TEX.getVertexSize();
+	private static final int VERTS_PER_QUAD = 4;
+	private static final int INDICES_PER_QUAD = 6;
+	
 	private GpuBuffer uniformBuffer = null;
 	private GpuBufferSlice alphaUniforms = null;
 	private GpuBufferSlice opaqueUniforms = null;
@@ -118,6 +126,17 @@ public class WindowFramebuffer implements FramebufferRenderable {
 			GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_COPY_DST, UNIFORM_SIZE * 2L);
 		alphaUniforms = uniformBuffer.slice(0L, UNIFORM_SIZE);
 		opaqueUniforms = uniformBuffer.slice(UNIFORM_SIZE, UNIFORM_SIZE);
+	}
+	
+	private void ensureQuadBuffer(int quads) {
+		if(quadBuffer != null && !quadBuffer.isClosed() && quads <= quadCapacity) return;
+		
+		if(quadBuffer != null) quadBuffer.close();
+		
+		int want = Math.max(16, Integer.highestOneBit(Math.max(1, quads - 1) << 1));
+		quadCapacity = want;
+		quadBuffer = RenderSystem.getDevice().createBuffer(() -> name() + "-quads",
+			GpuBuffer.USAGE_VERTEX | GpuBuffer.USAGE_COPY_DST, (long) want * VERTS_PER_QUAD * VERTEX_SIZE);
 	}
 	
 	private void writeUniform(GpuBufferSlice slice, Matrix4fc mat, boolean alpha) {
@@ -185,31 +204,47 @@ public class WindowFramebuffer implements FramebufferRenderable {
 		poseStack.translate(-1.0, -1.0, 0.0);
 		poseStack.scale(2.0f / width, 2.0f / height, 1.0f);
 		
-		ArrayList<CompiledBufferDraw> elements = new ArrayList<>();
+		ArrayList<BufferDraw> draws = new ArrayList<>();
 		for(WLCSurface surface : surfaceTree.getDrawTree()) {
 			BufferDraw draw = bakeSurface(surface, xoff + surface.xSubpos, yoff + surface.ySubpos);
-			if(draw != null) elements.add(draw.compile());
+			if(draw != null) draws.add(draw);
 		}
 		
 		ensureUniformBuffer();
 		writeUniform(alphaUniforms, poseStack.last().pose(), true);
 		writeUniform(opaqueUniforms, poseStack.last().pose(), false);
 		
-		try {
-			try(RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(() -> "window framebuffer", tempTarget.getColorTextureView(), Optional.of(new Vector4f(0.0f, 0.0f, 0.0f, 0.0f)))) {
-				pass.setPipeline(RenderSystem.getCompiledPipeline(WINDOW_PIPELINE));
-				for(CompiledBufferDraw element : elements) {
-					pass.setUniform("WindowInfo", element.alpha ? alphaUniforms : opaqueUniforms);
-					pass.setUniform("Sampler0", element.textureView, RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
-					pass.setVertexBuffer(0, element.vertexBuffer.slice());
-					pass.setIndexBuffer(element.indexBuffer, element.indexType);
-					pass.drawIndexed(element.indexCount, 1, 0, 0, 0);
+		if(!draws.isEmpty()) {
+			// One persistent vertex buffer, one upload per frame, one draw per surface.
+			// The old path created and destroyed a GpuBuffer per surface every frame.
+			ensureQuadBuffer(draws.size());
+			
+			try(ByteBufferBuilder byteBuilder = new ByteBufferBuilder(draws.size() * VERTS_PER_QUAD * VERTEX_SIZE)) {
+				BufferBuilder builder = new BufferBuilder(byteBuilder, PrimitiveTopology.QUADS, DefaultVertexFormat.POSITION_TEX);
+				for(BufferDraw draw : draws) draw.emit(builder);
+				
+				try(MeshData mesh = builder.buildOrThrow()) {
+					ByteBuffer data = mesh.vertexBuffer();
+					RenderSystem.getDevice().createCommandEncoder()
+						.writeToBuffer(quadBuffer.slice(0L, data.remaining()), data);
 				}
 			}
-		}
-		finally {
-			for(CompiledBufferDraw element : elements) {
-				element.vertexBuffer.close();
+			
+			RenderSystem.AutoStorageIndexBuffer indices = RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS);
+			GpuBuffer indexBuffer = indices.getBuffer(INDICES_PER_QUAD);
+			IndexType indexType = indices.type();
+			GpuSampler sampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST);
+			
+			try(RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(() -> "window framebuffer", tempTarget.getColorTextureView(), Optional.of(new Vector4f(0.0f, 0.0f, 0.0f, 0.0f)))) {
+				pass.setPipeline(RenderSystem.getCompiledPipeline(WINDOW_PIPELINE));
+				pass.setVertexBuffer(0, quadBuffer.slice());
+				pass.setIndexBuffer(indexBuffer, indexType);
+				for(int i = 0; i < draws.size(); i++) {
+					BufferDraw draw = draws.get(i);
+					pass.setUniform("WindowInfo", draw.alpha() ? alphaUniforms : opaqueUniforms);
+					pass.setUniform("Sampler0", draw.textureView(), sampler);
+					pass.drawIndexed(INDICES_PER_QUAD, 1, 0, i * VERTS_PER_QUAD, 0);
+				}
 			}
 		}
 		
@@ -279,6 +314,13 @@ public class WindowFramebuffer implements FramebufferRenderable {
 	
 	private static record BufferDraw(GpuTextureView textureView, float x, float y, float w, float h, float u1, float v1, float u2, float v2, boolean alpha) {
 		
+		public void emit(BufferBuilder builder) {
+			builder.addVertex(x, y, 0).setUv(u1, v1);
+			builder.addVertex(x + w, y, 0).setUv(u2, v1);
+			builder.addVertex(x + w, y + h, 0).setUv(u2, v2);
+			builder.addVertex(x, y + h, 0).setUv(u1, v2);
+		}
+		
 		public CompiledBufferDraw compile() {
 			try(ByteBufferBuilder byteBuilder = new ByteBufferBuilder(DefaultVertexFormat.POSITION_TEX.getVertexSize() * 4)) {
 				BufferBuilder builder = new BufferBuilder(byteBuilder, PrimitiveTopology.QUADS, DefaultVertexFormat.POSITION_TEX);
@@ -318,6 +360,11 @@ public class WindowFramebuffer implements FramebufferRenderable {
 	public void destroy() {
 		if(target != null) target.destroyBuffers();
 		if(tempTarget != null) tempTarget.destroyBuffers();
+		if(quadBuffer != null) {
+			quadBuffer.close();
+			quadBuffer = null;
+			quadCapacity = 0;
+		}
 		if(uniformBuffer != null) {
 			uniformBuffer.close();
 			uniformBuffer = null;
