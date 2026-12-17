@@ -8,7 +8,7 @@ import net.minecraft.client.MouseHandler;
 @Mixin(MouseHandler.class)
 public interface IMouseHandlerMixin {
 	
-	@Invoker
-	public void invokeOnMove(long l, double d, double e);
+	@Invoker("onMove")
+	public void invokeOnMove(long l, double xpos, double ypos, double xrel, double yrel);
 	
 }

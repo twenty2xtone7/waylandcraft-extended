@@ -248,7 +248,7 @@ public class WindowManagerScreen extends Screen {
 		double mouseX = mouseHandler.xpos();
 		double mouseY = mouseHandler.ypos();
 		mouseHandler.setIgnoreFirstMove(); // don't accumulate any movement in accumulatedDX,DY
-		((IMouseHandlerMixin) mouseHandler).invokeOnMove(window, mouseX, mouseY);
+		((IMouseHandlerMixin) mouseHandler).invokeOnMove(window, mouseX, mouseY, 0.0, 0.0);
 		/* </HACK> */
 		
 		resizeMode = false;

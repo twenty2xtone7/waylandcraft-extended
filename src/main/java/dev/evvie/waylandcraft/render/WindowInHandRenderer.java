@@ -10,6 +10,7 @@ import dev.evvie.waylandcraft.bridge.WaylandCraftBridge.Size;
 import dev.evvie.waylandcraft.mixin.IItemInHandRendererMixin;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.state.level.PlayerRenderState;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.item.ItemStack;
@@ -17,7 +18,7 @@ import net.minecraft.world.phys.Vec3;
 
 public class WindowInHandRenderer {
 	
-	public void render(PoseStack poseStack, SubmitNodeCollector collector, float attack, float handHeight, int light, HumanoidArm humanoidArm, ItemStack itemStack) {
+	public void render(PoseStack poseStack, SubmitNodeCollector collector, float attack, float handHeight, int light, HumanoidArm humanoidArm, ItemStack itemStack, PlayerRenderState playerState) {
 		poseStack.pushPose();
 		
 		float h = humanoidArm == HumanoidArm.RIGHT ? 1.0f : -1.0f;
@@ -26,7 +27,7 @@ public class WindowInHandRenderer {
 		if (!Minecraft.getInstance().player.isInvisible()) {
 			poseStack.pushPose();
 			poseStack.mulPose(new Matrix4f().rotation(Axis.ZP.rotationDegrees(h * 10.0f)));
-			renderPlayerArm(poseStack, collector, light, handHeight, attack, humanoidArm);
+			renderPlayerArm(poseStack, collector, light, handHeight, attack, humanoidArm, playerState);
 			poseStack.popPose();
 		}
 		
@@ -97,8 +98,8 @@ public class WindowInHandRenderer {
 		RenderUtils.renderFramebuffer(buf, poseStack, collector, false, new Vec3(0, 1, 0), new Vec3(1, 0, 0), new Vec3(0, -1, 0));
 	}
 	
-	public void renderPlayerArm(PoseStack poseStack, SubmitNodeCollector collector, int light, float handHeight, float attack, HumanoidArm humanoidArm) {
-		((IItemInHandRendererMixin) Minecraft.getInstance().gameRenderer.firstPersonHandsAndItemsRenderer).invokeRenderPlayerArm(poseStack, collector, light, handHeight, attack, humanoidArm);
+	public void renderPlayerArm(PoseStack poseStack, SubmitNodeCollector collector, int light, float handHeight, float attack, HumanoidArm humanoidArm, PlayerRenderState playerState) {
+		((IItemInHandRendererMixin) Minecraft.getInstance().gameRenderer.firstPersonHandsAndItemsRenderer).invokeRenderPlayerArm(poseStack, collector, light, handHeight, attack, humanoidArm, playerState);
 	}
 	
 }

@@ -5,14 +5,15 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-import com.llamalad7.mixinextras.sugar.Local;
 import com.mojang.blaze3d.vertex.PoseStack;
 
 import dev.evvie.waylandcraft.WaylandCraft;
 import dev.evvie.waylandcraft.item.WindowItem;
-import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.FirstPersonHandsAndItemsRenderer;
 import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.entity.state.AvatarRenderState;
+import net.minecraft.client.renderer.state.level.FirstPersonHandsAndItemsRenderState;
+import net.minecraft.client.renderer.state.level.PlayerRenderState;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.item.ItemStack;
@@ -20,27 +21,33 @@ import net.minecraft.world.item.ItemStack;
 @Mixin(FirstPersonHandsAndItemsRenderer.class)
 public abstract class ItemInHandRendererMixin {
 	
-	@Inject(method = "renderArmWithItem", at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/vertex/PoseStack;pushPose()V"), cancellable = true)
-	public void renderArmWithItem(
-		AbstractClientPlayer player,
+	@Inject(method = "submitArmWithItem", at = @At("HEAD"), cancellable = true)
+	public void submitArmWithItem(
+		PlayerRenderState playerState,
+		FirstPersonHandsAndItemsRenderState state,
 		float partialTicks,
-		float yaw,
-		InteractionHand interactionHand,
+		float xRot,
+		InteractionHand hand,
 		float attack,
 		ItemStack itemStack,
-		float handHeight,
+		float inverseArmHeight,
 		PoseStack poseStack,
-		SubmitNodeCollector collector,
-		int light,
-		CallbackInfo info,
-		@Local HumanoidArm arm
+		SubmitNodeCollector submitNodeCollector,
+		int lightCoords,
+		CallbackInfo info
 	) {
 		if(!itemStack.is(WindowItem.WINDOW)) return;
 		if(WaylandCraft.getToplevel(itemStack) == null) return;
 		
+		AvatarRenderState avatar = playerState.avatarRenderState;
+		if(avatar == null) return;
+		
+		boolean isMainHand = hand == InteractionHand.MAIN_HAND;
+		HumanoidArm arm = isMainHand ? avatar.mainArm : avatar.mainArm.getOpposite();
+		
 		info.cancel();
 		
-		WaylandCraft.instance.windowInHandRenderer.render(poseStack, collector, attack, handHeight, light, arm, itemStack);
+		WaylandCraft.instance.windowInHandRenderer.render(poseStack, submitNodeCollector, attack, inverseArmHeight, lightCoords, arm, itemStack, playerState);
 	}
 	
 }
