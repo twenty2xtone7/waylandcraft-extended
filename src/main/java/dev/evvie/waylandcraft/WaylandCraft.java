@@ -53,6 +53,7 @@ import net.fabricmc.fabric.api.networking.v1.PacketSender;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Camera;
 import net.minecraft.client.KeyMapping;
+import net.minecraft.client.KeyboardHandler;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.MouseHandler;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -172,6 +173,40 @@ public class WaylandCraft implements ClientModInitializer {
 			}
 		}
 		bridge.update();
+		syncClipboard();
+	}
+	
+	/* Clipboard bridge between Minecraft and the guest applications.
+	 * Wayland clipboards are selections: whoever copied last owns it, and the
+	 * owner is asked for the data on demand. The native side caches the text it
+	 * read from the current owner, so this is a poll per tick.
+	 */
+	private String lastGuestClipboard = null;
+	private String lastHostClipboard = null;
+	
+	private void syncClipboard() {
+		if(bridge == null) return;
+		
+		KeyboardHandler keyboard = Minecraft.getInstance().keyboardHandler;
+		if(keyboard == null) return;
+		
+		// guest -> host
+		String guest = bridge.getClipboardText();
+		if(guest != null && !guest.isEmpty() && !guest.equals(lastGuestClipboard)) {
+			lastGuestClipboard = guest;
+			if(!guest.equals(keyboard.getClipboard())) {
+				keyboard.setClipboard(guest);
+				lastHostClipboard = guest;   // do not bounce it straight back
+			}
+			return;
+		}
+		
+		// host -> guest
+		String host = keyboard.getClipboard();
+		if(host != null && !host.isEmpty() && !host.equals(lastHostClipboard)) {
+			lastHostClipboard = host;
+			bridge.setClipboardText(host);
+		}
 	}
 	
 	private void registerSettingsResponders() {

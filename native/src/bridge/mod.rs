@@ -16,6 +16,7 @@ use jni::{
 use std::mem::MaybeUninit;
 use std::time::Duration;
 
+pub mod clipboard;
 pub mod compositor;
 mod desktop;
 pub mod dmabuf;

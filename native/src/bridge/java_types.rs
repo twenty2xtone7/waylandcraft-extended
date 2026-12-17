@@ -320,6 +320,16 @@ bind_java_type! {
             fn = bridge::x11_display,
         },
 
+        /* Clipboard */
+        static extern fn clipboard_get_text {
+            sig = (instance: jlong) -> JString,
+            fn = bridge::clipboard::clipboard_get_text,
+        },
+        static extern fn clipboard_set_text {
+            sig = (instance: jlong, text: JString),
+            fn = bridge::clipboard::clipboard_set_text,
+        },
+
         /* DRM */
         static extern fn drm_device_by_path {
             sig = (path: JString) -> jlong,

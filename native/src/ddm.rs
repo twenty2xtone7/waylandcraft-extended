@@ -17,9 +17,12 @@ use smithay::{
     },
     wayland::compositor,
 };
+use std::io::{Read, Write};
 use std::ops::DerefMut;
-use std::os::fd::AsFd;
+use std::os::fd::{AsFd, OwnedFd};
 use std::sync::{Arc, Mutex};
+
+use rustix::pipe::pipe;
 
 pub struct WLCDataState {
     pub devices: Vec<WlDataDevice>,
@@ -27,6 +30,14 @@ pub struct WLCDataState {
     pub clipboard_focus: Option<Client>,
     pub dnd: Option<WLCDndEvent>,
     display_handle: DisplayHandle,
+
+    // Text the host (Minecraft) side put into the clipboard, waiting to be served
+    // to whichever client asks for it.
+    pub host_clipboard: Option<String>,
+    // Text read back from a client's selection, polled by the host side.
+    pub guest_clipboard: Arc<Mutex<Option<String>>>,
+    host_source: Option<WlDataSource>,
+    host_owns_selection: bool,
 }
 
 // Drag and drop session
@@ -53,6 +64,9 @@ struct WLCDataSourceData {
     usage: SourceUsage,
     mime: Vec<String>,
     actions: DndAction,
+    // Set for sources owned by the compositor itself (host clipboard). The
+    // compositor then has to answer receive requests by itself.
+    host_text: Option<String>,
 }
 
 type WLCDataOffer = Arc<Mutex<WLCDataOfferData>>;
@@ -112,12 +126,108 @@ impl WLCDataState {
             clipboard_focus: None,
             dnd: None,
             display_handle: display_handle.clone(),
+            host_clipboard: None,
+            guest_clipboard: Arc::new(Mutex::new(None)),
+            host_source: None,
+            host_owns_selection: false,
         }
     }
 
     pub fn create_global(&self) {
         self.display_handle
             .create_global::<WLCState, WlDDM, ()>(3, ());
+    }
+
+    /* ---- host side clipboard (Minecraft <-> guest applications) ---- */
+
+    // Called when the host side copies something. The text becomes the selection
+    // for the focused guest client.
+    pub fn set_host_clipboard(&mut self, text: String) {
+        self.host_clipboard = Some(text);
+        self.host_source = None;
+        self.host_owns_selection = true;
+        self.send_clipboard();
+    }
+
+    // Text last read from a guest application's selection
+    pub fn guest_clipboard_text(&self) -> Option<String> {
+        self.guest_clipboard.lock().unwrap().clone()
+    }
+
+    const TEXT_MIMES: [&'static str; 5] = [
+        "text/plain;charset=utf-8",
+        "text/plain;charset=UTF-8",
+        "UTF8_STRING",
+        "text/plain",
+        "STRING",
+    ];
+
+    // Ask the client that owns the selection to hand us its text
+    fn request_selection_text(&self, source: &WlDataSource) {
+        if !source.is_alive() {
+            return;
+        }
+
+        let offered: Vec<String> = with_source_data(source, |data| data.mime.clone());
+
+        let mime = match Self::TEXT_MIMES
+            .iter()
+            .find(|m| offered.iter().any(|x| x == *m))
+        {
+            Some(m) => (*m).to_string(),
+            None => return,
+        };
+
+        let (read_fd, write_fd) = match pipe() {
+            Ok(p) => p,
+            Err(_) => return,
+        };
+
+        source.send(mime, write_fd.as_fd());
+
+        let cell = self.guest_clipboard.clone();
+        std::thread::spawn(move || {
+            let mut file = std::fs::File::from(read_fd);
+            let mut text = String::new();
+            if file.read_to_string(&mut text).is_ok() && !text.is_empty() {
+                *cell.lock().unwrap() = Some(text);
+            }
+        });
+    }
+
+    fn host_source_for(&mut self, client: &Client) -> Option<WlDataSource> {
+        let text = self.host_clipboard.clone()?;
+
+        let data = Arc::new(Mutex::new(WLCDataSourceData {
+            usage: SourceUsage::Selection,
+            mime: Self::TEXT_MIMES.iter().map(|m| (*m).to_string()).collect(),
+            actions: DndAction::None,
+            host_text: Some(text),
+        }));
+
+        let source = client
+            .create_resource::<WlDataSource, WLCDataSource, WLCState>(
+                &self.display_handle,
+                3,
+                data,
+            )
+            .ok()?;
+
+        self.host_source = Some(source.clone());
+        Some(source)
+    }
+
+    fn current_selection(&mut self, client: &Client) -> Option<WlDataSource> {
+        if self.host_owns_selection {
+            if let Some(s) = &self.host_source {
+                if s.is_alive() {
+                    return Some(s.clone());
+                }
+            }
+            return self.host_source_for(client);
+        }
+
+        self.clipboard.clone()
     }
 
     pub fn update_clipboard_client(&mut self, client: Option<Client>) {
@@ -128,19 +238,20 @@ impl WLCDataState {
     }
 
     // Send clipboard data to client with clipboard focus
-    fn send_clipboard(&self) {
-        let client = match &self.clipboard_focus {
+    fn send_clipboard(&mut self) {
+        let client = match self.clipboard_focus.clone() {
             Some(c) => c,
             None => {
                 return;
             }
         };
-        for device in &self.devices {
-            if !device.client().is_some_and(|c| c == *client) {
+        let devices = self.devices.clone();
+        for device in devices {
+            if !device.client().is_some_and(|c| c == client) {
                 continue;
             }
 
-            if let Some(clipboard) = &self.clipboard {
+            if let Some(clipboard) = self.current_selection(&client) {
                 let offer_data = WLCDataOfferData {
                     source: clipboard.clone(),
                     device: device.clone(),
@@ -155,7 +266,7 @@ impl WLCDataState {
                     .unwrap();
 
                 device.data_offer(&offer);
-                with_source_data(clipboard, |data| {
+                with_source_data(&clipboard, |data| {
                     for m in data.mime.iter().cloned() {
                         offer.offer(m);
                     }
@@ -425,6 +536,7 @@ impl Dispatch<WlDDM, ()> for WLCState {
                     usage: SourceUsage::Unused,
                     mime: vec![],
                     actions: DndAction::None,
+                    host_text: None,
                 };
                 let source_data = Arc::new(Mutex::new(source_data));
                 let _source = data_init.init(id, source_data.clone());
@@ -612,6 +724,13 @@ impl Dispatch<WlDataDevice, WLCDataDevice> for WLCState {
                     old_clipboard.cancelled();
                 }
                 state.data.clipboard = source;
+                state.data.host_owns_selection = false;
+                *state.data.guest_clipboard.lock().unwrap() = None;
+
+                if let Some(new_clipboard) = &state.data.clipboard {
+                    state.data.request_selection_text(new_clipboard);
+                }
+
                 state.data.send_clipboard();
             }
             wl_data_device::Request::Release => {}
@@ -651,6 +770,14 @@ impl Dispatch<WlDataOffer, WLCDataOffer> for WLCState {
                     });
 
                     if !mime.contains(&mime_type) {
+                        return;
+                    }
+
+                    let host_text = with_source_data(&data.source, |d| d.host_text.clone());
+                    if let Some(text) = host_text {
+                        // Selection is owned by the host: answer it ourselves
+                        let mut file = std::fs::File::from(fd);
+                        let _ = file.write_all(text.as_bytes());
                         return;
                     }
 

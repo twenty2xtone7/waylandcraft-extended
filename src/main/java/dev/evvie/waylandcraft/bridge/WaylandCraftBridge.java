@@ -194,6 +194,18 @@ public class WaylandCraftBridge {
 		return x11Display(this.instance);
 	}
 	
+	/* Text currently owned by a guest application's selection, or null */
+	public @Nullable String getClipboardText() {
+		if(instance == 0) return null;
+		return clipboardGetText(instance);
+	}
+	
+	/* Offer text to guest applications as the current selection */
+	public void setClipboardText(@Nullable String text) {
+		if(instance == 0 || text == null || text.isEmpty()) return;
+		clipboardSetText(instance, text);
+	}
+	
 	// Create pointer motion event
 	public void sendMotion(double x, double y) {
 		pointerMotion(instance, x, y);
@@ -456,6 +468,10 @@ public class WaylandCraftBridge {
 	private static native int[] outputBounds(long instance);
 	private static native void outputResize(long instance, int width, int height);
 	private static native void outputSetBounds(long instance, int width, int height);
+	
+	/* Clipboard functionality */
+	private static native @Nullable String clipboardGetText(long instance);
+	private static native void clipboardSetText(long instance, String text);
 	
 	/* Drag and Drop functionality */
 	private static native void dndCancel(long instance);
