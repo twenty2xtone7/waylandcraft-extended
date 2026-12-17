@@ -3,12 +3,12 @@ package dev.evvie.waylandcraft.render;
 import java.util.Optional;
 import java.util.OptionalInt;
 
-import com.mojang.blaze3d.pipeline.ColorTargetState;
-import com.mojang.blaze3d.pipeline.RenderPipeline;
-import com.mojang.blaze3d.systems.RenderPass;
+import com.mojang.renderpearl.api.pipeline.ColorTargetState;
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.blaze3d.vertex.VertexFormat;
+import com.mojang.renderpearl.api.vertex.VertexFormat;
 
 import dev.evvie.waylandcraft.WaylandCraftCommon;
 import net.minecraft.client.Minecraft;
@@ -23,7 +23,7 @@ public class WindowTranslucencyHotfix {
 			.withVertexShader("core/screenquad")
 			.withFragmentShader(Identifier.fromNamespaceAndPath(WaylandCraftCommon.MOD_ID, "core/singlecolor"))
 			.withColorTargetState(new ColorTargetState(Optional.empty(), ColorTargetState.WRITE_ALPHA))
-			.withVertexFormat(DefaultVertexFormat.EMPTY, VertexFormat.Mode.TRIANGLES)
+			.withVertexFormat(DefaultVertexFormat.EMPTY, PrimitiveTopology.TRIANGLES)
 			.withShaderDefine("RED", 1.0f)
 			.withShaderDefine("GREEN", 1.0f)
 			.withShaderDefine("BLUE", 1.0f)

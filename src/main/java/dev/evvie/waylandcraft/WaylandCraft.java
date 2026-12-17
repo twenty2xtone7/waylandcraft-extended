@@ -7,7 +7,7 @@ import java.util.HashSet;
 import java.util.List;
 
 import org.jetbrains.annotations.Nullable;
-import org.lwjgl.glfw.GLFW;
+import org.lwjgl.sdl.SDLVideo;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.platform.Window;
@@ -121,9 +121,9 @@ public class WaylandCraft implements ClientModInitializer {
 		
 		instance = this;
 		
-		keyOpenScreen = KeyMappingHelper.registerKeyMapping(new KeyMapping("waylandcraft.key.windowManager", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_B, KEYBIND_CATEGORY));
-		keyOpenAppLauncher = KeyMappingHelper.registerKeyMapping(new KeyMapping("waylandcraft.key.appLauncher", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_V, KEYBIND_CATEGORY));
-		keyCaptureKeyboard = KeyMappingHelper.registerKeyMapping(new KeyMapping("waylandcraft.key.captureKeyboard", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_G, KEYBIND_CATEGORY));
+		keyOpenScreen = KeyMappingHelper.registerKeyMapping(new KeyMapping("waylandcraft.key.windowManager", InputConstants.Type.KEYBOARD, InputConstants.KEY_B, KEYBIND_CATEGORY));
+		keyOpenAppLauncher = KeyMappingHelper.registerKeyMapping(new KeyMapping("waylandcraft.key.appLauncher", InputConstants.Type.KEYBOARD, InputConstants.KEY_V, KEYBIND_CATEGORY));
+		keyCaptureKeyboard = KeyMappingHelper.registerKeyMapping(new KeyMapping("waylandcraft.key.captureKeyboard", InputConstants.Type.KEYBOARD, InputConstants.KEY_G, KEYBIND_CATEGORY));
 		
 		WindowItemModel.register();
 		
@@ -185,7 +185,7 @@ public class WaylandCraft implements ClientModInitializer {
 	public void updatePointer() {
 		if(bridge == null) return;
 		
-		Camera camera = Minecraft.getInstance().gameRenderer.getMainCamera();
+		Camera camera = Minecraft.getInstance().gameRenderer.mainCamera();
 		processPointerMotion(camera);
 		
 		ItemStack useItem;
@@ -246,7 +246,7 @@ public class WaylandCraft implements ClientModInitializer {
 		
 		itemManager.giveItemsIfMissing(bridge.getNewToplevels());
 		
-		boolean inWMScreen = Minecraft.getInstance().screen instanceof WindowManagerScreen;
+		boolean inWMScreen = Minecraft.getInstance().gui.screen() instanceof WindowManagerScreen;
 		
 		// Make sure the toplevels are focused in their respective order and being refocused when a toplevel disappears
 		if(!inWMScreen) {
@@ -334,10 +334,10 @@ public class WaylandCraft implements ClientModInitializer {
 		if(keyOpenScreen.consumeClick()) {
 			disableKeyboardCapture();
 			pointerGrabs.releaseAll();
-			minecraft.setScreen(new WindowManagerScreen(WaylandCraft.instance));
+			minecraft.gui.setScreen(new WindowManagerScreen(WaylandCraft.instance));
 		}
 		else if(keyOpenAppLauncher.consumeClick()) {
-			minecraft.setScreen(new AppLauncherScreen(WaylandCraft.instance));
+			minecraft.gui.setScreen(new AppLauncherScreen(WaylandCraft.instance));
 		}
 		else if(keyCaptureKeyboard.consumeClick()) {
 			enableKeyboardCapture(false);
@@ -420,9 +420,9 @@ public class WaylandCraft implements ClientModInitializer {
 	}
 	
 	public void destroyPointerOverlay() {
-		if(Minecraft.getInstance().getOverlay() instanceof PointerCaptureOverlay overlay) {
+		if(Minecraft.getInstance().gui.overlay() instanceof PointerCaptureOverlay overlay) {
 			overlay.destroy();
-			Minecraft.getInstance().setOverlay(null);
+			Minecraft.getInstance().gui.setOverlay(null);
 		}
 	}
 	
@@ -462,10 +462,10 @@ public class WaylandCraft implements ClientModInitializer {
 		this.hoveredDisplay = null;
 		this.overridePickBlock = false;
 		
-		if(Minecraft.getInstance().screen instanceof WindowManagerScreen) {
+		if(Minecraft.getInstance().gui.screen() instanceof WindowManagerScreen) {
 			return;
 		}
-		else if(Minecraft.getInstance().screen != null) {
+		else if(Minecraft.getInstance().gui.screen() != null) {
 			pointerGrabs.releaseAll();
 			bridge.sendMotionOutside();
 			return;
@@ -580,13 +580,13 @@ public class WaylandCraft implements ClientModInitializer {
 		
 		if(pointerGrabs.isExclusiveGrabActive()) return true;
 		
-		if(hoveredDisplay != null && !pointerGrabs.isImplicitActive() && action == 1 && (modifiers & GLFW.GLFW_MOD_ALT) != 0) {
-			if(button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+		if(hoveredDisplay != null && !pointerGrabs.isImplicitActive() && action == 1 && (modifiers & InputConstants.MOD_ALT) != 0) {
+			if(button == InputConstants.MOUSE_BUTTON_LEFT) {
 				WindowGrab grab = new WindowGrab(hoveredDisplay.target, button);
 				grab.supressFirstAltPress();
 				pointerGrabs.startExclusive(grab);
 			}
-			else if(button == GLFW.GLFW_MOUSE_BUTTON_RIGHT) {
+			else if(button == InputConstants.MOUSE_BUTTON_RIGHT) {
 				ResizeEdges edges = hoveredDisplay.target.resizeEdgesForGeometryLocal(hoveredDisplay.geometryLocal);
 				ResizeGrab grab = new ResizeGrab(button, hoveredDisplay.target, hoveredDisplay.surfaceLocalOrigin, edges);
 				grab.setOverrideCursor();
@@ -682,7 +682,7 @@ public class WaylandCraft implements ClientModInitializer {
 	public boolean onKeyPress(long windowHandle, int key, int scancode, int action, int modifiers) {
 		if(bridge == null) return false;
 		
-		if(key == GLFW.GLFW_KEY_Q && modifiers == GLFW.GLFW_MOD_ALT) {
+		if(key == InputConstants.KEY_Q && modifiers == InputConstants.MOD_ALT) {
 			if(action == 0) return true;
 			
 			if(keyboardCaptureMode != KeyboardCaptureMode.HARD_CAPTURE) {
@@ -696,15 +696,15 @@ public class WaylandCraft implements ClientModInitializer {
 		
 		if(keyboardCaptureMode == KeyboardCaptureMode.NONE) return false;
 		
-		if(keyboardCaptureMode == KeyboardCaptureMode.CAPTURE && key == GLFW.GLFW_KEY_ESCAPE) {
+		if(keyboardCaptureMode == KeyboardCaptureMode.CAPTURE && key == InputConstants.KEY_ESCAPE) {
 			disableKeyboardCapture();
 			return true;
 		}
 		
-		if(action == GLFW.GLFW_PRESS) {
+		if(action == InputConstants.PRESS) {
 			bridge.pressKey(scancode);
 		}
-		else if(action == GLFW.GLFW_RELEASE) {
+		else if(action == InputConstants.RELEASE) {
 			bridge.releaseKey(scancode);
 		}
 		
@@ -712,7 +712,8 @@ public class WaylandCraft implements ClientModInitializer {
 	}
 	
 	public static int correctScancode(int scancode) {
-		if(GLFW.glfwGetPlatform() == GLFW.GLFW_PLATFORM_WAYLAND) {
+		// 26.3 runs on SDL instead of GLFW; ask SDL which video driver is live.
+		if("wayland".equals(SDLVideo.SDL_GetCurrentVideoDriver())) {
 			scancode += 8;
 		}
 		return scancode;
@@ -780,7 +781,7 @@ public class WaylandCraft implements ClientModInitializer {
 		public MotionPointerCapture(WindowDisplay display, Collection<Integer> pressedButtons) {
 			super(display, null, pressedButtons);
 			
-			if(Minecraft.getInstance().getOverlay() == null) Minecraft.getInstance().setOverlay(new PointerCaptureOverlay());
+			if(Minecraft.getInstance().gui.overlay() == null) Minecraft.getInstance().gui.setOverlay(new PointerCaptureOverlay());
 		}
 		
 		public MotionPointerCapture(WindowDisplay display) {
@@ -807,7 +808,7 @@ public class WaylandCraft implements ClientModInitializer {
 		public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
 			if(!(pointerCapture instanceof MotionPointerCapture motionCapture)) return;
 			
-			Camera camera = Minecraft.getInstance().gameRenderer.getMainCamera();
+			Camera camera = Minecraft.getInstance().gameRenderer.mainCamera();
 			Camera.NearPlane plane = camera.getNearPlane(Minecraft.getInstance().options.fov().get().intValue());
 			MouseHandler mouseHandler = Minecraft.getInstance().mouseHandler;
 			Window window = Minecraft.getInstance().getWindow();

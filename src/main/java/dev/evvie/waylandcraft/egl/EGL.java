@@ -6,15 +6,18 @@ import java.nio.LongBuffer;
 import java.nio.charset.StandardCharsets;
 
 import org.lwjgl.PointerBuffer;
-import org.lwjgl.glfw.GLFW;
-import org.lwjgl.glfw.GLFWNativeEGL;
 import org.lwjgl.system.JNI;
+import org.lwjgl.system.Library;
 import org.lwjgl.system.MemoryUtil;
+import org.lwjgl.system.SharedLibrary;
 
 public class EGL {
 	
+	// 26.3 dropped GLFW: resolve EGL entry points straight from the system libEGL.
+	private static final SharedLibrary EGL_LIB = Library.loadNative("libEGL.so.1");
+
 	private static long getProcAddress(String name) {
-		return GLFW.glfwGetProcAddress(name);
+		return EGL_LIB.getFunctionAddress(name);
 	}
 	
 	// Random (non-) EGL constants
@@ -107,7 +110,7 @@ public class EGL {
 	}
 	
 	public static long getEGLDisplay() {
-		return GLFWNativeEGL.glfwGetEGLDisplay();
+		return JNI.invokeP(getProcAddress("eglGetCurrentDisplay"));
 	}
 	
 	public static int eglGetError() {

@@ -1,5 +1,7 @@
 package dev.evvie.waylandcraft.gui;
 
+import com.mojang.blaze3d.platform.InputConstants;
+
 import java.awt.Color;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -8,7 +10,6 @@ import java.util.Optional;
 
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix3x2fStack;
-import org.lwjgl.glfw.GLFW;
 
 import dev.evvie.waylandcraft.WaylandCraft;
 import dev.evvie.waylandcraft.WaylandCraftCommon;
@@ -199,7 +200,7 @@ public class WindowManagerScreen extends Screen {
 		if(focused == null || focused.fullscreen) return;
 		
 		wlc.bridge.sendMotionOutside();
-		GLFW.glfwSetInputMode(Minecraft.getInstance().getWindow().handle(), GLFW.GLFW_CURSOR, GLFW.GLFW_CURSOR_DISABLED);
+		Minecraft.getInstance().mouseHandler.grabMouse();
 		
 		resizeMode = true;
 		resizeToplevel = focused;
@@ -229,7 +230,7 @@ public class WindowManagerScreen extends Screen {
 				makes fullscreen windows properly take up the whole screen, \
 				disabling all of the other UI elements.
 				""";
-		minecraft.setScreen(new PopupScreen.Builder(this, Component.literal("Window Manager Help"))
+		minecraft.gui.setScreen(new PopupScreen.Builder(this, Component.literal("Window Manager Help"))
 				.addMessage(Component.literal(message))
 				.addButton(Component.literal("Done"), (popup) -> popup.onClose())
 				.build());
@@ -239,17 +240,15 @@ public class WindowManagerScreen extends Screen {
 		if(resizeToplevel != null && resizeToplevel.isAlive()) wlc.bridge.resizeToplevel(resizeToplevel, resizeWidth, resizeHeight);
 		
 		long window = Minecraft.getInstance().getWindow().handle();
-		GLFW.glfwSetInputMode(window, GLFW.GLFW_CURSOR, GLFW.GLFW_CURSOR_NORMAL);
+		MouseHandler mouseHandler = Minecraft.getInstance().mouseHandler;
+		mouseHandler.releaseMouse();
 		
 		/* <HACK> */
 		/* The following code makes the game remember at what position the cursor is after it was moved in disabled mode during resize */
-		double mouseX[] = new double[1];
-		double mouseY[] = new double[1];
-		GLFW.glfwGetCursorPos(window, mouseX, mouseY);
-		
-		MouseHandler mouseHandler = Minecraft.getInstance().mouseHandler;
+		double mouseX = mouseHandler.xpos();
+		double mouseY = mouseHandler.ypos();
 		mouseHandler.setIgnoreFirstMove(); // don't accumulate any movement in accumulatedDX,DY
-		((IMouseHandlerMixin) mouseHandler).invokeOnMove(window, mouseX[0], mouseY[0]);
+		((IMouseHandlerMixin) mouseHandler).invokeOnMove(window, mouseX, mouseY);
 		/* </HACK> */
 		
 		resizeMode = false;
@@ -514,12 +513,12 @@ public class WindowManagerScreen extends Screen {
 	
 	@Override
 	public boolean keyPressed(KeyEvent event) {
-		if(event.key() == GLFW.GLFW_KEY_ESCAPE && !captureModeEnabled) {
+		if(event.key() == InputConstants.KEY_ESCAPE && !captureModeEnabled) {
 			this.onClose();
 			return true;
 		}
 		
-		if(event.key() == GLFW.GLFW_KEY_Q && event.modifiers() == GLFW.GLFW_MOD_ALT) {
+		if(event.key() == InputConstants.KEY_Q && event.modifiers() == InputConstants.MOD_ALT) {
 			captureModeEnabled = !captureModeEnabled;
 			return true;
 		}
@@ -531,7 +530,7 @@ public class WindowManagerScreen extends Screen {
 		
 		// Forward key press to current window
 		if(focused != null) {
-			int scancode = WaylandCraft.correctScancode(event.scancode());
+			int scancode = WaylandCraft.correctScancode(event.keycode());
 			wlc.bridge.pressKey(scancode);
 			return true;
 		}
@@ -546,7 +545,7 @@ public class WindowManagerScreen extends Screen {
 		if(super.keyReleased(event)) return true;
 		
 		if(focused != null) {
-			int scancode = WaylandCraft.correctScancode(event.scancode());
+			int scancode = WaylandCraft.correctScancode(event.keycode());
 			wlc.bridge.releaseKey(scancode);
 			return true;
 		}
