@@ -12,6 +12,13 @@ public abstract class WLCAbstractWindow {
 	
 	public SurfaceGeometry geometry;
 	
+	/* World-space scale of the placed window, per axis. Independent of the
+	 * application's own resolution: scaling here changes how large the window is
+	 * drawn in the world, never what size the client thinks it is.
+	 */
+	public float displayScaleX = 1.0f;
+	public float displayScaleY = 1.0f;
+	
 	public WLCAbstractWindow(long handle, WLCSurface surface) {
 		this.handle = handle;
 		this.surface = surface;

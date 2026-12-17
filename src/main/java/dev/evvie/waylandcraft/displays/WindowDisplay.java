@@ -48,6 +48,7 @@ public class WindowDisplay extends AbstractWindowDisplay {
 	@Override
 	public void updateGeometry() {
 		setPixelScale(1.0f / WaylandCraft.instance.settings.getPixelsPerBlock());
+		setScale(window.displayScaleX, window.displayScaleY);
 		width = window.geometry.width();
 		height = window.geometry.height();
 		geometryX = window.geometry.x();

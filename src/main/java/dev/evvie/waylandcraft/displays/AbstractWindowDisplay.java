@@ -28,6 +28,10 @@ public abstract class AbstractWindowDisplay {
 	
 	private float pixelScale;
 	
+	// Per-axis world scale, 1.0 = window pixel per block-pixel
+	protected float scaleX = 1.0f;
+	protected float scaleY = 1.0f;
+	
 	public AbstractWindowDisplay() {
 	}
 	
@@ -59,11 +63,24 @@ public abstract class AbstractWindowDisplay {
 	}
 	
 	public Vec3 localX() {
-		return right().scale(pixelScale);
+		return right().scale(pixelScale * scaleX);
 	}
 	
 	public Vec3 localY() {
-		return down.scale(pixelScale);
+		return down.scale(pixelScale * scaleY);
+	}
+	
+	public float scaleX() {
+		return scaleX;
+	}
+	
+	public float scaleY() {
+		return scaleY;
+	}
+	
+	public void setScale(float x, float y) {
+		this.scaleX = x;
+		this.scaleY = y;
 	}
 	
 	// World coordinates of the window geometry origin

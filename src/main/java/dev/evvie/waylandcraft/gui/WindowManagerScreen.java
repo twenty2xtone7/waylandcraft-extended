@@ -63,6 +63,12 @@ public class WindowManagerScreen extends Screen {
 	private int resizeWidth = -1;
 	private int resizeHeight = -1;
 	
+	// World-space per-axis scale controls (shown only while resizing)
+	private final ArrayList<Button> scaleButtons = new ArrayList<Button>();
+	private static final float SCALE_STEP = 0.05f;
+	private static final float SCALE_MIN = 0.1f;
+	private static final float SCALE_MAX = 5.0f;
+	
 	// GUI parameters (in GUI scale coordinates!!)
 	private final int margin = 3;
 	private final int leftMargin = 30;
@@ -171,6 +177,8 @@ public class WindowManagerScreen extends Screen {
 		helpButton.setTooltipDelay(Duration.ofMillis(700));
 		buttons.add(helpButton);
 		
+		buildScaleControls(buttonWidth, buttonHeight, width, height);
+		
 		addRenderableWidget(grabButton);
 		addRenderableWidget(resizeButton);
 		addRenderableWidget(hideButton);
@@ -181,6 +189,62 @@ public class WindowManagerScreen extends Screen {
 		addRenderableWidget(captureModeSprite);
 		
 		wlc.bridge.activateKeyboard();
+	}
+	
+	/* X and Y controls for the placed window's world size. They live in the same
+	 * screen and are only shown while resize mode is active. They never touch the
+	 * application's own resolution: only how large the window is drawn.
+	 */
+	private void buildScaleControls(int buttonWidth, int buttonHeight, int screenW, int screenH) {
+		int bw = 24;
+		int y = topMargin - 17 - 20;
+		int x = leftMargin;
+		
+		scaleButtons.clear();
+		scaleButtons.add(makeScaleButton("W-", x, y, bw, buttonHeight, () -> adjustScale(-1, 0)));
+		scaleButtons.add(makeScaleButton("W+", x + bw, y, bw, buttonHeight, () -> adjustScale(1, 0)));
+		scaleButtons.add(makeScaleButton("H-", x + bw * 2, y, bw, buttonHeight, () -> adjustScale(0, -1)));
+		scaleButtons.add(makeScaleButton("H+", x + bw * 3, y, bw, buttonHeight, () -> adjustScale(0, 1)));
+		scaleButtons.add(makeScaleButton("XY-", x + bw * 4, y, bw + 12, buttonHeight, () -> adjustScale(-1, -1)));
+		scaleButtons.add(makeScaleButton("XY+", x + bw * 5 + 12, y, bw + 12, buttonHeight, () -> adjustScale(1, 1)));
+		scaleButtons.add(makeScaleButton("1:1", x + bw * 6 + 24, y, bw + 12, buttonHeight, this::resetScale));
+		
+		for(Button b : scaleButtons) {
+			b.visible = false;
+			addRenderableWidget(b);
+		}
+	}
+	
+	private Button makeScaleButton(String label, int x, int y, int w, int h, Runnable action) {
+		return Button.builder(Component.literal(label), (_) -> action.run())
+				.pos(x, y)
+				.size(w, h)
+				.build();
+	}
+	
+	private WLCToplevel scaleTarget() {
+		if(resizeMode) return resizeToplevel;
+		return focused;
+	}
+	
+	private void adjustScale(int dx, int dy) {
+		WLCToplevel target = scaleTarget();
+		if(target == null || !target.isAlive()) return;
+		
+		if(dx != 0) target.displayScaleX = Math.clamp(target.displayScaleX + dx * SCALE_STEP, SCALE_MIN, SCALE_MAX);
+		if(dy != 0) target.displayScaleY = Math.clamp(target.displayScaleY + dy * SCALE_STEP, SCALE_MIN, SCALE_MAX);
+	}
+	
+	private void resetScale() {
+		WLCToplevel target = scaleTarget();
+		if(target == null || !target.isAlive()) return;
+		
+		target.displayScaleX = 1.0f;
+		target.displayScaleY = 1.0f;
+	}
+	
+	private static String pct(float v) {
+		return Math.round(v * 100.0f) + "%";
 	}
 	
 	private void onGrabPressed(Button button) {
@@ -207,6 +271,10 @@ public class WindowManagerScreen extends Screen {
 		resizeWidth = focused.geometry.width();
 		resizeHeight = focused.geometry.height();
 		resizeLastX = resizeLastY = Double.NaN;
+	}
+	
+	private void setScaleControlsVisible(boolean visible) {
+		for(Button b : scaleButtons) b.visible = visible;
 	}
 	
 	private void onPinPressed(Button button) {
@@ -253,6 +321,7 @@ public class WindowManagerScreen extends Screen {
 		
 		resizeMode = false;
 		resizeToplevel = null;
+		setScaleControlsVisible(false);
 	}
 	
 	@Override
@@ -349,6 +418,13 @@ public class WindowManagerScreen extends Screen {
 		
 		buttons.forEach((b) -> b.visible = true);
 		selector.visible = true;
+		setScaleControlsVisible(resizeMode);
+		
+		if(resizeMode && resizeToplevel != null && resizeToplevel.isAlive()) {
+			String readout = "Size  W " + pct(resizeToplevel.displayScaleX) + "  H " + pct(resizeToplevel.displayScaleY)
+					+ "   [arrows: width/height, shift: both, Home: reset]";
+			context.text(font, readout, leftMargin, topMargin - 17 - 20 - 12, Color.white.getRGB());
+		}
 		
 		boolean fullscreenWindowActive = focused != null && focused.fullscreen;
 		captureModeMessage.visible = false;
@@ -523,7 +599,18 @@ public class WindowManagerScreen extends Screen {
 			return true;
 		}
 		
-		if(resizeMode) return true;
+		if(resizeMode) {
+			boolean both = (event.modifiers() & InputConstants.MOD_SHIFT) != 0;
+			
+			switch(event.key()) {
+			case InputConstants.KEY_LEFT: adjustScale(-1, both ? -1 : 0); return true;
+			case InputConstants.KEY_RIGHT: adjustScale(1, both ? 1 : 0); return true;
+			case InputConstants.KEY_UP: adjustScale(0, both ? 1 : 0); return true;
+			case InputConstants.KEY_DOWN: adjustScale(0, both ? -1 : 0); return true;
+			case InputConstants.KEY_HOME: resetScale(); return true;
+			default: return true;
+			}
+		}
 		
 		// Forward key press to currently focused widget
 		if(getFocused() != null && getFocused().keyPressed(event)) return true;
