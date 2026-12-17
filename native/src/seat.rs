@@ -349,7 +349,7 @@ impl WLCSeatState {
             true => xkb::KeyDirection::Down,
             false => xkb::KeyDirection::Up,
         };
-        let code = xkb::Keycode::new(key);
+        let code = xkb::Keycode::new(key + 8); // libxkbcommon keycodes are X11 (evdev + 8)
         self.xkb_state.update_key(code, dir);
 
         if pressed {
@@ -483,7 +483,7 @@ impl WLCSeatState {
         let serial = new_serial();
         self.for_all_keyboards(|keyboard, data| {
             if data.focus.is_some() {
-                keyboard.key(serial, get_time(), key - 8, state);
+                keyboard.key(serial, get_time(), key, state);
                 self.send_modifiers(keyboard, serial);
             }
         });

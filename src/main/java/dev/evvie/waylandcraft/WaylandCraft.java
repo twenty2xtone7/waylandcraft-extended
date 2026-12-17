@@ -773,7 +773,7 @@ public class WaylandCraft implements ClientModInitializer {
 	/* SDL mouse buttons are 1=left, 2=middle, 3=right, 4/5=side; evdev wants
 	 * BTN_LEFT/BTN_MIDDLE/BTN_RIGHT/BTN_SIDE/BTN_EXTRA.
 	 */
-	private static int evdevButton(int sdlButton) {
+	public static int evdevButton(int sdlButton) {
 		switch(sdlButton) {
 		case 1: return 0x110;
 		case 2: return 0x112;
