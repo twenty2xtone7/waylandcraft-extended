@@ -7,7 +7,6 @@ import java.util.HashSet;
 import java.util.List;
 
 import org.jetbrains.annotations.Nullable;
-import org.lwjgl.sdl.SDLVideo;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.platform.Window;
@@ -559,11 +558,11 @@ public class WaylandCraft implements ClientModInitializer {
 		
 		if(pointerCapture != null) {
 			if(action == 1 && !pointerCapture.pressedButtons.contains(button)) {
-				bridge.sendButton(0x110 + button, 1);
+				bridge.sendButton(evdevButton(button), 1);
 				pointerCapture.pressedButtons.add(button);
 			}
 			else if(action == 0 && pointerCapture.pressedButtons.contains(button)) {
-				bridge.sendButton(0x110 + button, 0);
+				bridge.sendButton(evdevButton(button), 0);
 				pointerCapture.pressedButtons.remove(button);
 			}
 			else if(action == 0) {
@@ -681,6 +680,7 @@ public class WaylandCraft implements ClientModInitializer {
 	 */
 	public boolean onKeyPress(long windowHandle, int key, int scancode, int action, int modifiers) {
 		if(bridge == null) return false;
+		if(scancode < 0) return false;
 		
 		if(key == InputConstants.KEY_Q && modifiers == InputConstants.MOD_ALT) {
 			if(action == 0) return true;
@@ -711,12 +711,77 @@ public class WaylandCraft implements ClientModInitializer {
 		return true;
 	}
 	
-	public static int correctScancode(int scancode) {
-		// 26.3 runs on SDL instead of GLFW; ask SDL which video driver is live.
-		if("wayland".equals(SDLVideo.SDL_GetCurrentVideoDriver())) {
-			scancode += 8;
+	/* 26.3 feeds us SDL scancodes (USB HID usage ids), while the bridge and the
+	 * zwp_virtual_keyboard protocol want Linux evdev keycodes. The two numbering
+	 * schemes are not an offset of each other, so this is a real lookup table.
+	 * Returns -1 for anything we do not map, and callers drop those.
+	 */
+	private static final int[] SDL_TO_EVDEV = new int[232];
+	
+	static {
+		// letters
+		SDL_TO_EVDEV[4] = 30;  SDL_TO_EVDEV[5] = 48;  SDL_TO_EVDEV[6] = 46;
+		SDL_TO_EVDEV[7] = 32;  SDL_TO_EVDEV[8] = 18;  SDL_TO_EVDEV[9] = 33;
+		SDL_TO_EVDEV[10] = 34; SDL_TO_EVDEV[11] = 35; SDL_TO_EVDEV[12] = 23;
+		SDL_TO_EVDEV[13] = 36; SDL_TO_EVDEV[14] = 37; SDL_TO_EVDEV[15] = 38;
+		SDL_TO_EVDEV[16] = 50; SDL_TO_EVDEV[17] = 49; SDL_TO_EVDEV[18] = 24;
+		SDL_TO_EVDEV[19] = 25; SDL_TO_EVDEV[20] = 16; SDL_TO_EVDEV[21] = 19;
+		SDL_TO_EVDEV[22] = 31; SDL_TO_EVDEV[23] = 20; SDL_TO_EVDEV[24] = 22;
+		SDL_TO_EVDEV[25] = 47; SDL_TO_EVDEV[26] = 17; SDL_TO_EVDEV[27] = 45;
+		SDL_TO_EVDEV[28] = 21; SDL_TO_EVDEV[29] = 44;
+		// number row and friends
+		SDL_TO_EVDEV[30] = 2;  SDL_TO_EVDEV[31] = 3;  SDL_TO_EVDEV[32] = 4;
+		SDL_TO_EVDEV[33] = 5;  SDL_TO_EVDEV[34] = 6;  SDL_TO_EVDEV[35] = 7;
+		SDL_TO_EVDEV[36] = 8;  SDL_TO_EVDEV[37] = 9;  SDL_TO_EVDEV[38] = 10;
+		SDL_TO_EVDEV[39] = 11; SDL_TO_EVDEV[40] = 28; SDL_TO_EVDEV[41] = 1;
+		SDL_TO_EVDEV[42] = 14; SDL_TO_EVDEV[43] = 15; SDL_TO_EVDEV[44] = 57;
+		SDL_TO_EVDEV[45] = 12; SDL_TO_EVDEV[46] = 13; SDL_TO_EVDEV[47] = 26;
+		SDL_TO_EVDEV[48] = 27; SDL_TO_EVDEV[49] = 43; SDL_TO_EVDEV[50] = 43;
+		SDL_TO_EVDEV[51] = 39; SDL_TO_EVDEV[52] = 40; SDL_TO_EVDEV[53] = 41;
+		SDL_TO_EVDEV[54] = 51; SDL_TO_EVDEV[55] = 52; SDL_TO_EVDEV[56] = 53;
+		SDL_TO_EVDEV[57] = 58;
+		// function row
+		SDL_TO_EVDEV[58] = 59; SDL_TO_EVDEV[59] = 60; SDL_TO_EVDEV[60] = 61;
+		SDL_TO_EVDEV[61] = 62; SDL_TO_EVDEV[62] = 63; SDL_TO_EVDEV[63] = 64;
+		SDL_TO_EVDEV[64] = 65; SDL_TO_EVDEV[65] = 66; SDL_TO_EVDEV[66] = 67;
+		SDL_TO_EVDEV[67] = 68; SDL_TO_EVDEV[68] = 87; SDL_TO_EVDEV[69] = 88;
+		SDL_TO_EVDEV[70] = 99; SDL_TO_EVDEV[71] = 70; SDL_TO_EVDEV[72] = 119;
+		// navigation
+		SDL_TO_EVDEV[73] = 110; SDL_TO_EVDEV[74] = 102; SDL_TO_EVDEV[75] = 104;
+		SDL_TO_EVDEV[76] = 111; SDL_TO_EVDEV[77] = 107; SDL_TO_EVDEV[78] = 109;
+		SDL_TO_EVDEV[79] = 106; SDL_TO_EVDEV[80] = 105; SDL_TO_EVDEV[81] = 108;
+		SDL_TO_EVDEV[82] = 103;
+		// keypad
+		SDL_TO_EVDEV[83] = 69;  SDL_TO_EVDEV[84] = 98;  SDL_TO_EVDEV[85] = 55;
+		SDL_TO_EVDEV[86] = 74;  SDL_TO_EVDEV[87] = 78;  SDL_TO_EVDEV[88] = 96;
+		SDL_TO_EVDEV[89] = 79;  SDL_TO_EVDEV[90] = 80;  SDL_TO_EVDEV[91] = 81;
+		SDL_TO_EVDEV[92] = 75;  SDL_TO_EVDEV[93] = 76;  SDL_TO_EVDEV[94] = 77;
+		SDL_TO_EVDEV[95] = 71;  SDL_TO_EVDEV[96] = 72;  SDL_TO_EVDEV[97] = 73;
+		SDL_TO_EVDEV[98] = 82;  SDL_TO_EVDEV[99] = 83;  SDL_TO_EVDEV[100] = 86;
+		SDL_TO_EVDEV[101] = 127; SDL_TO_EVDEV[103] = 117;
+		// modifiers
+		SDL_TO_EVDEV[224] = 29;  SDL_TO_EVDEV[225] = 42;  SDL_TO_EVDEV[226] = 56;
+		SDL_TO_EVDEV[227] = 125; SDL_TO_EVDEV[228] = 97;  SDL_TO_EVDEV[229] = 54;
+		SDL_TO_EVDEV[230] = 100; SDL_TO_EVDEV[231] = 126;
+	}
+	
+	public static int correctScancode(int sdlScancode) {
+		if(sdlScancode < 0 || sdlScancode >= SDL_TO_EVDEV.length) return -1;
+		return SDL_TO_EVDEV[sdlScancode] == 0 ? -1 : SDL_TO_EVDEV[sdlScancode];
+	}
+	
+	/* SDL mouse buttons are 1=left, 2=middle, 3=right, 4/5=side; evdev wants
+	 * BTN_LEFT/BTN_MIDDLE/BTN_RIGHT/BTN_SIDE/BTN_EXTRA.
+	 */
+	private static int evdevButton(int sdlButton) {
+		switch(sdlButton) {
+		case 1: return 0x110;
+		case 2: return 0x112;
+		case 3: return 0x111;
+		case 4: return 0x113;
+		case 5: return 0x114;
+		default: return 0x110 + Math.max(0, sdlButton - 1);
 		}
-		return scancode;
 	}
 	
 	private void anchorToParent(WLCPopup popup) {

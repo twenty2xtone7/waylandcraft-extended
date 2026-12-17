@@ -18,7 +18,8 @@ public class KeyboardHandlerMixin {
 	@WrapMethod(method = "keyPress")
 	private void handleKeyPress(long windowHandle, int action, KeyEvent event, Operation<Void> original) {
 		if(windowHandle == Minecraft.getInstance().getWindow().handle()) {
-			int scancode = WaylandCraft.correctScancode(event.keycode());
+			// event.key() carries the SDL scancode in 26.3; keycode() is an SDL keycode
+			int scancode = WaylandCraft.correctScancode(event.key());
 			updateInternal(scancode, action);
 			
 			boolean canCapture = Minecraft.getInstance().level != null && Minecraft.getInstance().gui.screen() == null;
@@ -32,6 +33,7 @@ public class KeyboardHandlerMixin {
 	}
 	
 	private void updateInternal(int scancode, int action) {
+		if(scancode < 0) return;
 		if(WaylandCraft.instance.bridge == null) return;
 		if(action != InputConstants.PRESS && action != InputConstants.RELEASE) return;
 		
