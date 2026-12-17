@@ -720,6 +720,21 @@ public class WaylandCraft implements ClientModInitializer {
 	 * is also the correct matching Wayland scancode for the default XKBConfig.
 	 * For X11 and Wayland hosts, this is a huge hack but should mostly work for now
 	 */
+	/* Committed text from the host keyboard. Returns true when it was consumed.
+	 * This is what carries anything that is not a plain key press: IME output,
+	 * dead keys, composed characters.
+	 */
+	public boolean onTextInput(String text) {
+		if(bridge == null || text == null || text.isEmpty()) return false;
+		if(keyboardCaptureMode == KeyboardCaptureMode.NONE) return false;
+		
+		boolean printable = text.codePoints().anyMatch(cp -> cp >= 0x20 && cp != 0x7F);
+		if(!printable) return false;
+		
+		bridge.sendTextInput(text);
+		return true;
+	}
+	
 	public boolean onKeyPress(long windowHandle, int key, int scancode, int action, int modifiers) {
 		if(bridge == null) return false;
 		if(scancode < 0) return false;

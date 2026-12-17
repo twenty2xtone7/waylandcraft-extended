@@ -170,8 +170,14 @@ pub fn keyboard_focus<'local>(
     instance.state.data.update_clipboard_client(client);
 
     match surface {
-        Some(s) => instance.state.seat.keyboard_focus(s),
-        None => instance.state.seat.keyboard_unfocus(),
+        Some(s) => {
+            instance.state.text_input.enter(Some(s.clone()));
+            instance.state.seat.keyboard_focus(s);
+        }
+        None => {
+            instance.state.text_input.enter(None);
+            instance.state.seat.keyboard_unfocus();
+        }
     };
 
     instance
@@ -273,4 +279,19 @@ pub fn set_keymap_from_str<'local>(
     let instance = jptr_to_instance!(instance)?;
     let keymap_str = keymap.try_to_string(env)?;
     Ok(instance.state.seat.change_keymap_from_str(keymap_str))
+}
+
+/* Text committed by the host side (Minecraft) for the focused guest client. */
+pub fn text_input_commit<'local>(
+    env: &mut Env<'local>,
+    _class: JClass<'local>,
+    instance: jlong,
+    text: JString<'local>,
+) -> Result<(), BridgeError> {
+    let instance = jptr_to_instance!(instance)?;
+    let text: String = env.get_string(&text)?.into();
+
+    instance.state.text_input.commit_text(&text);
+
+    Ok(())
 }

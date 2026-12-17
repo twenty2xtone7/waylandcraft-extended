@@ -53,6 +53,7 @@ mod desktop;
 mod output;
 mod process;
 mod satellite;
+pub mod text_input;
 mod seat;
 mod svg;
 mod utils;
@@ -75,6 +76,7 @@ pub struct WLCState {
     pub dmabuf_state: DmabufState,
     pub dmabuf_global: MaybeUninit<DmabufGlobal>,
     pub seat: WLCSeatState,
+    pub text_input: text_input::WLCTextInputState,
     pub data: WLCDataState,
     pub output: WLCOutput,
     pub satellite: Option<SatelliteState>,
@@ -125,6 +127,9 @@ impl WLCState {
         let seat = WLCSeatState::new();
         seat.create_globals(&disp);
 
+        let text_input = text_input::WLCTextInputState::new();
+        text_input.create_global(&disp);
+
         let data = WLCDataState::new(&disp);
         data.create_global();
 
@@ -142,6 +147,7 @@ impl WLCState {
             dmabuf_state,
             dmabuf_global,
             seat,
+            text_input,
             data,
             output,
             satellite: None,

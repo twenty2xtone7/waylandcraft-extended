@@ -3,6 +3,9 @@ package dev.evvie.waylandcraft.mixin;
 import com.mojang.blaze3d.platform.InputConstants;
 
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
@@ -30,6 +33,12 @@ public class KeyboardHandlerMixin {
 		}
 		
 		original.call(windowHandle, action, event);
+	}
+	
+	@Inject(method = "textInput", at = @At("HEAD"), cancellable = true)
+	private void handleTextInput(long windowHandle, String text, CallbackInfo info) {
+		if(windowHandle != Minecraft.getInstance().getWindow().handle()) return;
+		if(WaylandCraft.instance.onTextInput(text)) info.cancel();
 	}
 	
 	private void updateInternal(int scancode, int action) {

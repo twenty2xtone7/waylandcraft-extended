@@ -398,6 +398,10 @@ bind_java_type! {
             sig = (instance: jlong, scancode: jint, action: jint),
             fn = bridge::seat::keyboard_input,
         },
+        static extern fn text_input_commit {
+            sig = (instance: jlong, text: JString),
+            fn = bridge::seat::text_input_commit,
+        },
         static extern fn keyboard_update {
             sig = (instance: jlong, scancode: jint, pressed: jboolean),
             fn = bridge::seat::keyboard_update,

@@ -423,7 +423,7 @@ public class WindowManagerScreen extends Screen {
 		if(resizeMode && resizeToplevel != null && resizeToplevel.isAlive()) {
 			String readout = "Size  W " + pct(resizeToplevel.displayScaleX) + "  H " + pct(resizeToplevel.displayScaleY)
 					+ "   [arrows: width/height, shift: both, Home: reset]";
-			context.text(font, readout, leftMargin, topMargin - 17 - 20 - 12, Color.white.getRGB());
+			context.text(font, readout, leftMargin + 24 * 7 + 60, margin + 4, Color.white.getRGB());
 		}
 		
 		boolean fullscreenWindowActive = focused != null && focused.fullscreen;

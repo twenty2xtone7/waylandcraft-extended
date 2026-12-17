@@ -469,6 +469,14 @@ public class WaylandCraftBridge {
 	private static native void outputResize(long instance, int width, int height);
 	private static native void outputSetBounds(long instance, int width, int height);
 	
+	/* Text input: committed characters for the focused guest application */
+	public void sendTextInput(@Nullable String text) {
+		if(instance == 0 || text == null || text.isEmpty()) return;
+		textInputCommit(instance, text);
+	}
+	
+	private static native void textInputCommit(long instance, String text);
+	
 	/* Clipboard functionality */
 	private static native @Nullable String clipboardGetText(long instance);
 	private static native void clipboardSetText(long instance, String text);
