@@ -1,7 +1,7 @@
 {
 	"schemaVersion": 1,
 	"id": "waylandcraft_extended",
-	"version": "3.1.0+26.3",
+	"version": "3.2.0+26.3",
 	"name": "WaylandCraft Extended",
 	"description": "Wayland compositor inside Minecraft - extended fork (Minecraft 26.3 port)",
 	"authors": [
