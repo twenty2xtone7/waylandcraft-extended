@@ -1,19 +1,21 @@
 {
 	"schemaVersion": 1,
-	"id": "waylandcraft",
-	"version": "3.0.0",
-	"name": "WaylandCraft",
-	"description": "Wayland Compositor in Minecraft",
+	"id": "waylandcraft_extended",
+	"version": "3.1.0+26.3",
+	"name": "WaylandCraft Extended",
+	"description": "Wayland compositor inside Minecraft - extended fork (Minecraft 26.3 port)",
 	"authors": [
 		"EVV1E"
 	],
 	"contact": {
-		"homepage": "https://github.com/EVV1E/waylandcraft"
+		"homepage": "https://github.com/twenty2xtone7/waylandcraft-extended",
+		"sources": "https://github.com/twenty2xtone7/waylandcraft-extended",
+		"issues": "https://github.com/twenty2xtone7/waylandcraft-extended/issues"
 	},
 	"license": "GPL-3.0-or-later",
-	"icon": "assets/waylandcraft/icon.png",
+	"icon": "assets/waylandcraft_extended/icon.png",
 	"environment": "*",
-	"accessWidener": "waylandcraft.classtweaker",
+	"accessWidener": "waylandcraft_extended.classtweaker",
 	"entrypoints": {
 		"main": [
 			"dev.evvie.waylandcraft.WaylandCraftCommon"
@@ -26,9 +28,9 @@
 		]
 	},
 	"mixins": [
-		"waylandcraft.mixins.json",
+		"waylandcraft_extended.mixins.json",
 		{
-			"config": "waylandcraft.client.mixins.json",
+			"config": "waylandcraft_extended.client.mixins.json",
 			"environment": "client"
 		}
 	],
@@ -37,5 +39,8 @@
 		"minecraft": "~26.3",
 		"java": ">=25",
 		"fabric-api": "*"
+	},
+	"contributors": {
+		"twenty2xtone7": "26.3 port, SDL input, renderpearl migration"
 	}
 }

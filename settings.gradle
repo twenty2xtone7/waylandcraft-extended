@@ -10,4 +10,4 @@ pluginManagement {
 }
 
 // Should match your modid
-rootProject.name = 'waylandcraft'
+rootProject.name = 'waylandcraft-extended'

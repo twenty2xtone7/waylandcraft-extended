@@ -13,7 +13,7 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 
 public class WaylandCraftCommon implements ModInitializer {
 	
-	public static final String MOD_ID = "waylandcraft";
+	public static final String MOD_ID = "waylandcraft_extended";
 	public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
 	public static WaylandCraftCommon instance;
 	

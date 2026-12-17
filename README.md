@@ -1,3 +1,23 @@
+> **This is `WaylandCraft Extended`, a fork of [EVV1E/waylandcraft](https://github.com/EVV1E/waylandcraft).**
+>
+> Original mod (c) EVV1E, GPL-3.0-or-later. This fork keeps that licence and credits.
+>
+> What this fork changes (mod id `waylandcraft_extended`, version `3.1.0+26.3`):
+> - Ported to Minecraft 26.3: Blaze3d -> Renderpearl render backend, custom pipelines,
+>   render passes, uniform buffers, shader `#include`/`layout(location)` conventions
+> - GLFW -> SDL input: SDL scancodes mapped to evdev keycodes for the nested compositor,
+>   SDL mouse buttons mapped to `BTN_*`, xkb state given X11-style keycodes
+> - EGL extension entry points resolved through `eglGetProcAddress` (dlsym does not
+>   export them), with graceful fallback when dmabuf or the DRM render node is missing
+> - Client mixins retargeted for 26.3 (`Hud.extractCrosshair`, `Gui.overlay`,
+>   `FirstPersonHandsAndItemsRenderer.submitArmWithItem`, `popPush("present")`)
+> - Clear diagnostics when `xwayland-satellite` is missing
+>
+> Build: `cargo build` in `native/`, then `./gradlew build` with a JDK 25 SDK and
+> Gradle 9.8+. Jar lands in `build/libs/waylandcraft-extended-3.1.0+26.3.jar`.
+> Upstream packaging/behaviour is otherwise unchanged; the Java package is still
+> `dev.evvie.waylandcraft` and the native library is still `libwaylandcraft.so`.
+
 ![waylandcraft banner](/assets/title_scaled.png)
 
 Wayland Compositor in Minecraft

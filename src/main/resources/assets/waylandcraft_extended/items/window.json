@@ -1,29 +1,29 @@
 {
 	"model": {
 		"type": "minecraft:select",
-		"property": "waylandcraft:window_state",
+		"property": "waylandcraft_extended:window_state",
 		"cases": [
 			{
 				"when": "none",
 				"model": {
 					"type": "minecraft:model",
-					"model": "waylandcraft:item/window"
+					"model": "waylandcraft_extended:item/window"
 				}
 			},
 			{
 				"when": "broken",
 				"model": {
 					"type": "minecraft:model",
-					"model": "waylandcraft:item/broken_window"
+					"model": "waylandcraft_extended:item/broken_window"
 				}
 			},
 			{
 				"when": "icon",
 				"model": {
 					"type": "minecraft:special",
-					"base": "waylandcraft:item/window",
+					"base": "waylandcraft_extended:item/window",
 					"model": {
-						"type": "waylandcraft:window"
+						"type": "waylandcraft_extended:window"
 					}
 				}
 			}
