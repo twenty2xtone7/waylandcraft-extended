@@ -394,7 +394,16 @@ pub fn wlc_init(
 
     match satellite::start_satellite(&state.socket) {
         Ok(s) => state.satellite = Some(s),
-        Err(e) => eprintln!("Failed to start xwayland-satellite! Error: {e}"),
+        Err(e) => {
+            let missing = matches!(&e, satellite::SatelliteError::FailExecute(io)
+                if io.kind() == std::io::ErrorKind::NotFound);
+            if missing {
+                eprintln!("X11 support unavailable: xwayland-satellite is not installed.");
+                eprintln!("Install it to run X11 apps inside the desktop (Arch: pacman -S xwayland-satellite), then restart Minecraft.");
+            } else {
+                eprintln!("X11 support unavailable: {e}");
+            }
+        }
     }
 
     let instance = WaylandCraft {

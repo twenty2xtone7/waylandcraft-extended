@@ -163,7 +163,13 @@ public class WaylandCraft implements ClientModInitializer {
 			settingsManager.loadKeymap();
 			
 			WaylandCraftCommon.LOGGER.info("Wayland server started on " + waylandSocket);
-			WaylandCraftCommon.LOGGER.info("Xwayland started on " + x11Display);
+			if(x11Display != null) {
+				WaylandCraftCommon.LOGGER.info("Xwayland started on " + x11Display);
+			}
+			else {
+				WaylandCraftCommon.LOGGER.warn("X11 support unavailable: xwayland-satellite was not found on PATH.");
+				WaylandCraftCommon.LOGGER.warn("Install it to run X11 applications inside the desktop (Arch: pacman -S xwayland-satellite), then restart Minecraft.");
+			}
 		}
 		bridge.update();
 	}
@@ -346,6 +352,7 @@ public class WaylandCraft implements ClientModInitializer {
 	private void onClientJoin(ClientPacketListener listener, PacketSender sender, Minecraft minecraft) {
 		minecraft.gui.chatListener().handleSystemMessage(Component.literal("Wayland compositor running on " + waylandSocket), false);
 		if(x11Display != null) minecraft.gui.chatListener().handleSystemMessage(Component.literal("xwayland-satellite running on " + x11Display), false);
+		else minecraft.gui.chatListener().handleSystemMessage(Component.literal("xwayland-satellite not found - X11 apps unavailable. Install it and restart."), false);
 		itemManager.giveItemsIfMissing(bridge.getMappedToplevels());
 	}
 	
