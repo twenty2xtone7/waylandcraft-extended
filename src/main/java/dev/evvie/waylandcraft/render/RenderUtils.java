@@ -52,6 +52,7 @@ public class RenderUtils {
 			.withDepthStencilState(DepthStencilState.DEFAULT)
 			.withVertexBinding(0, DefaultVertexFormat.POSITION_TEX)
 			.withPrimitiveTopology(PrimitiveTopology.QUADS)
+			.withColorTargetState(ColorTargetState.DEFAULT)
 			.buildSnippet();
 	
 	private static final RenderPipeline WINDOW_CUTOUT_PIPELINE = RenderPipeline.builder(WINDOW_PIPELINE_SNIPPET)
