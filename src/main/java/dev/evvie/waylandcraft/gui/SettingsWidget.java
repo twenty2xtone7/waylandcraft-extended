@@ -337,7 +337,10 @@ public class SettingsWidget extends AbstractWidget {
 				return true;
 			}
 			
-			int digit = event.getDigit();
+			int digit = -1;
+			if(event.key() >= InputConstants.KEY_0 && event.key() <= InputConstants.KEY_9) {
+				digit = event.key() - InputConstants.KEY_0;
+			}
 			if(digit != -1) {
 				if(entry != null) entry += digit;
 				else entry = "" + digit;

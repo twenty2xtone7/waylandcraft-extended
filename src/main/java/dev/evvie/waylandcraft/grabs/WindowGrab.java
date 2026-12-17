@@ -42,7 +42,7 @@ public class WindowGrab extends PointerGrab {
 	}
 	
 	private boolean isAltDown() {
-		return InputConstants.isKeyDown(Minecraft.getInstance().getWindow(), InputConstants.KEY_LALT);
+		return InputConstants.isKeyDown(InputConstants.KEY_LALT);
 	}
 	
 	@Override
@@ -58,7 +58,7 @@ public class WindowGrab extends PointerGrab {
 		wasAltDown = altDown;
 		if(suppressAltDown) altDown = false;
 		
-		boolean ctrlDown = InputConstants.isKeyDown(Minecraft.getInstance().getWindow(), InputConstants.KEY_LCONTROL);
+		boolean ctrlDown = InputConstants.isKeyDown(InputConstants.KEY_LCONTROL);
 		window.doGrabMove(pos, view, up, yRot, altDown, ctrlDown);
 	}
 

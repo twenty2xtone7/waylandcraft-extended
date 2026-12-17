@@ -144,8 +144,8 @@ public class WindowDisplay extends AbstractWindowDisplay {
 	}
 	
 	public void doGrabMove(Vec3 pos, Vec3 view, Vec3 up, float yRot) {
-		boolean modDown = InputConstants.isKeyDown(Minecraft.getInstance().getWindow(), InputConstants.KEY_LALT);
-		boolean ctrlDown = InputConstants.isKeyDown(Minecraft.getInstance().getWindow(), InputConstants.KEY_LCONTROL);
+		boolean modDown = InputConstants.isKeyDown(InputConstants.KEY_LALT);
+		boolean ctrlDown = InputConstants.isKeyDown(InputConstants.KEY_LCONTROL);
 		doGrabMove(pos, view, up, yRot, modDown, ctrlDown);
 	}
 	

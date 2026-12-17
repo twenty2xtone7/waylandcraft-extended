@@ -14,7 +14,7 @@ import org.lwjgl.system.SharedLibrary;
 public class EGL {
 	
 	// 26.3 dropped GLFW: resolve EGL entry points straight from the system libEGL.
-	private static final SharedLibrary EGL_LIB = Library.loadNative("libEGL.so.1");
+	private static final SharedLibrary EGL_LIB = Library.loadNative("EGL", "libEGL.so.1");
 
 	private static long getProcAddress(String name) {
 		return EGL_LIB.getFunctionAddress(name);

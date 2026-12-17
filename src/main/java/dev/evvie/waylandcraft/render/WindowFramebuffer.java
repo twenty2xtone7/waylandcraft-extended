@@ -2,22 +2,28 @@ package dev.evvie.waylandcraft.render;
 
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
-import java.util.OptionalInt;
+import java.util.Optional;
 
 import org.joml.Matrix4fc;
+import org.joml.Vector4f;
 
+import org.lwjgl.system.MemoryStack;
+
+import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.blaze3d.buffers.Std140Builder;
 import com.mojang.blaze3d.buffers.Std140SizeCalculator;
+import com.mojang.renderpearl.api.commands.RenderPass;
+import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
+import com.mojang.renderpearl.api.pipeline.BlendFactor;
 import com.mojang.renderpearl.api.pipeline.BlendFunction;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
+import com.mojang.renderpearl.api.pipeline.IndexType;
+import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
-import com.mojang.blaze3d.pipeline.TextureTarget;
-import com.mojang.renderpearl.api.pipeline.BlendFactor;
-import com.mojang.renderpearl.api.pipeline.BlendFactor;
 import com.mojang.renderpearl.api.pipeline.UniformType;
-import com.mojang.renderpearl.api.commands.RenderPass;
+import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.textures.FilterMode;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
@@ -26,7 +32,6 @@ import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.MeshData;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.renderpearl.api.vertex.VertexFormat;
 
 import dev.evvie.waylandcraft.WaylandCraftCommon;
 import dev.evvie.waylandcraft.bridge.WLCSurface;
@@ -34,9 +39,7 @@ import dev.evvie.waylandcraft.bridge.WLCSurface.SurfaceDamage;
 import dev.evvie.waylandcraft.bridge.WLCSurface.ViewportSource;
 import dev.evvie.waylandcraft.displays.FramebufferRenderable;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.DynamicUniformStorage;
-import net.minecraft.client.renderer.DynamicUniformStorage.DynamicUniform;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.BindGroupLayouts;
 import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.client.renderer.texture.MissingTextureAtlasSprite;
 import net.minecraft.client.renderer.texture.TextureManager;
@@ -44,43 +47,44 @@ import net.minecraft.resources.Identifier;
 
 public class WindowFramebuffer implements FramebufferRenderable {
 	
-	public static final RenderPipeline WINDOW_PIPELINE = RenderPipelines.register(
-		RenderPipeline.builder()
+	private static final BindGroupLayout WINDOW_INFO_LAYOUT = BindGroupLayout.builder()
+		.withUniform("WindowInfo", UniformType.UNIFORM_BUFFER)
+		.build();
+	
+	public static final RenderPipeline WINDOW_PIPELINE = RenderPipeline.builder()
 		.withLocation(Identifier.fromNamespaceAndPath(WaylandCraftCommon.MOD_ID, "pipeline/window"))
 		.withVertexShader(Identifier.fromNamespaceAndPath(WaylandCraftCommon.MOD_ID, "window"))
 		.withFragmentShader(Identifier.fromNamespaceAndPath(WaylandCraftCommon.MOD_ID, "window"))
-		.withVertexFormat(DefaultVertexFormat.POSITION_TEX, PrimitiveTopology.QUADS)
-		.withSampler("Sampler0")
-		.withUniform("WindowInfo", UniformType.UNIFORM_BUFFER)
+		.withBindGroupLayout(WINDOW_INFO_LAYOUT)
+		.withBindGroupLayout(BindGroupLayouts.SAMPLER0)
+		.withVertexBinding(0, DefaultVertexFormat.POSITION_TEX)
+		.withPrimitiveTopology(PrimitiveTopology.QUADS)
 		.withColorTargetState(new ColorTargetState(new BlendFunction(BlendFactor.ONE, BlendFactor.ONE_MINUS_SRC_ALPHA)))
 		.withCull(false)
-		.build()
-	);
+		.build();
 	
-	public static final RenderPipeline UNPREMULTIPLY_PIPELINE = RenderPipelines.register(
-		RenderPipeline.builder()
+	public static final RenderPipeline UNPREMULTIPLY_PIPELINE = RenderPipeline.builder()
 		.withLocation(Identifier.fromNamespaceAndPath(WaylandCraftCommon.MOD_ID, "pipeline/unpremultiply"))
 		.withVertexShader("core/screenquad")
 		.withFragmentShader(Identifier.fromNamespaceAndPath(WaylandCraftCommon.MOD_ID, "unpremultiply"))
-		.withVertexFormat(DefaultVertexFormat.EMPTY, PrimitiveTopology.TRIANGLES)
+		.withBindGroupLayout(BindGroupLayouts.SAMPLER0)
+		.withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
 		.withColorTargetState(ColorTargetState.DEFAULT)
-		.withSampler("Sampler0")
-		.build()
-	);
+		.build();
 	
-	public static final RenderPipeline DAMAGE_PIPELINE = RenderPipelines.register(
-		RenderPipeline.builder()
+	public static final RenderPipeline DAMAGE_PIPELINE = RenderPipeline.builder()
 		.withLocation(Identifier.fromNamespaceAndPath(WaylandCraftCommon.MOD_ID, "pipeline/damage"))
 		.withVertexShader(Identifier.fromNamespaceAndPath(WaylandCraftCommon.MOD_ID, "window"))
 		.withFragmentShader(Identifier.fromNamespaceAndPath(WaylandCraftCommon.MOD_ID, "window_damage"))
-		.withVertexFormat(DefaultVertexFormat.POSITION_TEX, PrimitiveTopology.QUADS)
-		.withUniform("WindowInfo", UniformType.UNIFORM_BUFFER)
+		.withBindGroupLayout(WINDOW_INFO_LAYOUT)
+		.withVertexBinding(0, DefaultVertexFormat.POSITION_TEX)
+		.withPrimitiveTopology(PrimitiveTopology.QUADS)
 		.withColorTargetState(new ColorTargetState(new BlendFunction(BlendFactor.ONE, BlendFactor.ONE_MINUS_SRC_ALPHA)))
 		.withCull(false)
-		.build()
-	);
+		.build();
 	
-	private static DynamicUniformStorage<WindowInfoUniform> uniformStorage = null;
+	private static final int UNIFORM_SIZE = new Std140SizeCalculator().putMat4f().putFloat().get();
+	
 	private static boolean debugDamage = false;
 	
 	public final WLCSurface surfaceTree;
@@ -88,6 +92,10 @@ public class WindowFramebuffer implements FramebufferRenderable {
 	private TextureTarget target = null;
 	private FramebufferTexture texture = null;
 	private Identifier location = null;
+	
+	private GpuBuffer uniformBuffer = null;
+	private GpuBufferSlice alphaUniforms = null;
+	private GpuBufferSlice opaqueUniforms = null;
 	
 	private int width = 0;
 	private int height = 0;
@@ -99,12 +107,25 @@ public class WindowFramebuffer implements FramebufferRenderable {
 	}
 	
 	public static void endFrame() {
-		if(uniformStorage != null) uniformStorage.endFrame();
+		// 26.3 has no DynamicUniformStorage: every framebuffer owns its uniform
+		// buffer, so there is nothing to recycle at the end of a frame.
 	}
 	
-	private static void ensureUniformStorage() {
-		if(uniformStorage == null) {
-			uniformStorage = new DynamicUniformStorage<WindowInfoUniform>("window framebuffer", WindowInfoUniform.SIZE, 2);
+	private void ensureUniformBuffer() {
+		if(uniformBuffer != null && !uniformBuffer.isClosed()) return;
+		
+		uniformBuffer = RenderSystem.getDevice().createBuffer(() -> name() + "-uniform",
+			GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_COPY_DST, UNIFORM_SIZE * 2L);
+		alphaUniforms = uniformBuffer.slice(0L, UNIFORM_SIZE);
+		opaqueUniforms = uniformBuffer.slice(UNIFORM_SIZE, UNIFORM_SIZE);
+	}
+	
+	private void writeUniform(GpuBufferSlice slice, Matrix4fc mat, boolean alpha) {
+		try(MemoryStack stack = MemoryStack.stackPush()) {
+			ByteBuffer data = stack.malloc(UNIFORM_SIZE);
+			Std140Builder.intoBuffer(data).putMat4f(mat).putFloat(alpha ? 0.0f : 1.0f);
+			data.rewind();
+			RenderSystem.getDevice().createCommandEncoder().writeToBuffer(slice, data);
 		}
 	}
 	
@@ -142,11 +163,11 @@ public class WindowFramebuffer implements FramebufferRenderable {
 		if(width != prevWidth || height != prevHeight) destroy();
 		
 		if(tempTarget == null) {
-			tempTarget = new TextureTarget(name() + "-temp", width, height, false);
+			tempTarget = new TextureTarget(name() + "-temp", width, height, GpuFormat.RGBA8_UNORM, null);
 		}
 		
 		if(target == null) {
-			target = new TextureTarget(name(), width, height, false);
+			target = new TextureTarget(name(), width, height, GpuFormat.RGBA8_UNORM, null);
 		}
 		
 		if(texture == null) registerTexture();
@@ -170,19 +191,19 @@ public class WindowFramebuffer implements FramebufferRenderable {
 			if(draw != null) elements.add(draw.compile());
 		}
 		
-		ensureUniformStorage();
-		GpuBufferSlice alphaUniforms = uniformStorage.writeUniform(new WindowInfoUniform(poseStack.last().pose(), true));
-		GpuBufferSlice opaqueUniforms = uniformStorage.writeUniform(new WindowInfoUniform(poseStack.last().pose(), false));
+		ensureUniformBuffer();
+		writeUniform(alphaUniforms, poseStack.last().pose(), true);
+		writeUniform(opaqueUniforms, poseStack.last().pose(), false);
 		
 		try {
-			try(RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(() -> "window framebuffer", tempTarget.getColorTextureView(), OptionalInt.of(0x00000000))) {
-				pass.setPipeline(WINDOW_PIPELINE);
+			try(RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(() -> "window framebuffer", tempTarget.getColorTextureView(), Optional.of(new Vector4f(0.0f, 0.0f, 0.0f, 0.0f)))) {
+				pass.setPipeline(RenderSystem.getCompiledPipeline(WINDOW_PIPELINE));
 				for(CompiledBufferDraw element : elements) {
 					pass.setUniform("WindowInfo", element.alpha ? alphaUniforms : opaqueUniforms);
-					pass.bindTexture("Sampler0", element.textureView, RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
-					pass.setVertexBuffer(0, element.vertexBuffer);
+					pass.setUniform("Sampler0", element.textureView, RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
+					pass.setVertexBuffer(0, element.vertexBuffer.slice());
 					pass.setIndexBuffer(element.indexBuffer, element.indexType);
-					pass.drawIndexed(0, 0, element.indexCount, 1);
+					pass.drawIndexed(element.indexCount, 1, 0, 0, 0);
 				}
 			}
 		}
@@ -192,16 +213,16 @@ public class WindowFramebuffer implements FramebufferRenderable {
 			}
 		}
 		
-		if(debugDamage) drawDebugDamage(opaqueUniforms);
+		if(debugDamage) drawDebugDamage();
 		
-		try(RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(() -> "window framebuffer unpremultiply", target.getColorTextureView(), OptionalInt.empty())) {
-			pass.setPipeline(UNPREMULTIPLY_PIPELINE);
-			pass.bindTexture("Sampler0", tempTarget.getColorTextureView(), RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
-			pass.draw(0, 3);
+		try(RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(() -> "window framebuffer unpremultiply", target.getColorTextureView(), Optional.empty())) {
+			pass.setPipeline(RenderSystem.getCompiledPipeline(UNPREMULTIPLY_PIPELINE));
+			pass.setUniform("Sampler0", tempTarget.getColorTextureView(), RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
+			pass.draw(3, 1, 0, 0);
 		}
 	}
 	
-	private void drawDebugDamage(GpuBufferSlice opaqueUniforms) {
+	private void drawDebugDamage() {
 		ArrayList<CompiledBufferDraw> damageElements = new ArrayList<>();
 		for(WLCSurface surface : surfaceTree.getDrawTree()) {
 			int sx = xoff + surface.xSubpos;
@@ -213,13 +234,13 @@ public class WindowFramebuffer implements FramebufferRenderable {
 		}
 		
 		try {
-			try(RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(() -> "window framebuffer damage", tempTarget.getColorTextureView(), OptionalInt.empty())) {
-				pass.setPipeline(DAMAGE_PIPELINE);
+			try(RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(() -> "window framebuffer damage", tempTarget.getColorTextureView(), Optional.empty())) {
+				pass.setPipeline(RenderSystem.getCompiledPipeline(DAMAGE_PIPELINE));
 				pass.setUniform("WindowInfo", opaqueUniforms);
 				for(CompiledBufferDraw element : damageElements) {
-					pass.setVertexBuffer(0, element.vertexBuffer);
+					pass.setVertexBuffer(0, element.vertexBuffer.slice());
 					pass.setIndexBuffer(element.indexBuffer, element.indexType);
-					pass.drawIndexed(0, 0, element.indexCount, 1);
+					pass.drawIndexed(element.indexCount, 1, 0, 0, 0);
 				}
 			}
 		}
@@ -297,6 +318,12 @@ public class WindowFramebuffer implements FramebufferRenderable {
 	public void destroy() {
 		if(target != null) target.destroyBuffers();
 		if(tempTarget != null) tempTarget.destroyBuffers();
+		if(uniformBuffer != null) {
+			uniformBuffer.close();
+			uniformBuffer = null;
+			alphaUniforms = null;
+			opaqueUniforms = null;
+		}
 		if(texture != null) unregisterTexture();
 		target = null;
 		tempTarget = null;
@@ -345,17 +372,6 @@ public class WindowFramebuffer implements FramebufferRenderable {
 		
 		@Override
 		public void close() {
-		}
-		
-	}
-	
-	private static record WindowInfoUniform(Matrix4fc mat, boolean alpha) implements DynamicUniform {
-		
-		public static final int SIZE = new Std140SizeCalculator().putMat4f().putFloat().get();
-		
-		@Override
-		public void write(ByteBuffer byteBuffer) {
-			Std140Builder.intoBuffer(byteBuffer).putMat4f(mat).putFloat(alpha ? 0.0f : 1.0f);
 		}
 		
 	}
