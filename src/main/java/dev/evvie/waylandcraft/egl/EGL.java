@@ -1,6 +1,7 @@
 package dev.evvie.waylandcraft.egl;
 
 import java.io.ByteArrayOutputStream;
+import java.nio.ByteBuffer;
 import java.nio.IntBuffer;
 import java.nio.LongBuffer;
 import java.nio.charset.StandardCharsets;
@@ -8,6 +9,7 @@ import java.nio.charset.StandardCharsets;
 import org.lwjgl.PointerBuffer;
 import org.lwjgl.system.JNI;
 import org.lwjgl.system.Library;
+import org.lwjgl.system.MemoryStack;
 import org.lwjgl.system.MemoryUtil;
 import org.lwjgl.system.SharedLibrary;
 
@@ -16,8 +18,19 @@ public class EGL {
 	// 26.3 dropped GLFW: resolve EGL entry points straight from the system libEGL.
 	private static final SharedLibrary EGL_LIB = Library.loadNative("EGL", "libEGL.so.1");
 
+	private static final long procGetProcAddress = EGL_LIB.getFunctionAddress("eglGetProcAddress");
+	
 	private static long getProcAddress(String name) {
-		return EGL_LIB.getFunctionAddress(name);
+		long address = EGL_LIB.getFunctionAddress(name);
+		
+		// The loader only exports core entry points; extension functions have to
+		// come from eglGetProcAddress.
+		if(address != 0L || procGetProcAddress == 0L) return address;
+		
+		try(MemoryStack stack = MemoryStack.stackPush()) {
+			ByteBuffer cname = stack.UTF8(name, true);
+			return JNI.invokePP(MemoryUtil.memAddress(cname), procGetProcAddress);
+		}
 	}
 	
 	// Random (non-) EGL constants
@@ -114,6 +127,7 @@ public class EGL {
 	}
 	
 	public static int eglGetError() {
+		if(procGetError == 0L) return EGL_SUCCESS;
 		return JNI.invokeI(procGetError);
 	}
 	
@@ -144,6 +158,7 @@ public class EGL {
 	
 	public static long neglCreateImage(long dpy, long ctx, int target, long buffer, long attrib_list) {
 		// EGLImage eglCreateImage (EGLDisplay dpy, EGLContext ctx, EGLenum target, EGLClientBuffer buffer, const EGLAttrib *attrib_list);
+		if(procCreateImage == 0L) return NULL;
 		return JNI.invokePPPPP(dpy, ctx, target, buffer, attrib_list, procCreateImage);
 	}
 	
@@ -153,6 +168,7 @@ public class EGL {
 	
 	public static int neglDestroyImage(long dpy, long image) {
 		// EGLBoolean eglDestroyImage (EGLDisplay dpy, EGLImage image);
+		if(procDestroyImage == 0L) return EGL_FALSE;
 		return JNI.invokePPI(dpy, image, procDestroyImage);
 	}
 	
@@ -163,6 +179,7 @@ public class EGL {
 	
 	public static long neglQueryDeviceStringEXT(long device, int name) {
 		// const char *eglQueryDeviceStringEXT(EGLDeviceEXT device, EGLint name);
+		if(procQueryDeviceStringEXT == 0L) return NULL;
 		return JNI.invokePP(device, name, procQueryDeviceStringEXT);
 	}
 	
@@ -172,6 +189,7 @@ public class EGL {
 	
 	public static int neglQueryDisplayAttribEXT(long dpy, int attribute, long value) {
 		// EGLBoolean eglQueryDisplayAttribEXT(EGLDisplay dpy, EGLint attribute, EGLAttrib *value);
+		if(procQueryDisplayAttribEXT == 0L) return EGL_FALSE;
 		return JNI.invokePPI(dpy, attribute, value, procQueryDisplayAttribEXT);
 	}
 	
@@ -181,6 +199,10 @@ public class EGL {
 	
 	public static int neglQueryDmaBufFormatsEXT(long dpy, int max_formats, long formats, long num_formats) {
 		// EGLBoolean eglQueryDmaBufFormatsEXT (EGLDisplay dpy, EGLint max_formats, EGLint *formats, EGLint *num_formats);
+		if(procQueryDmaBufFormatsEXT == 0L) {
+			if(max_formats > 0 && num_formats != 0L) MemoryUtil.memPutInt(num_formats, 0);
+			return EGL_TRUE;
+		}
 		return JNI.invokePPPI(dpy, max_formats, formats, num_formats, procQueryDmaBufFormatsEXT);
 	}
 	
@@ -190,6 +212,10 @@ public class EGL {
 	
 	public static int neglQueryDmaBufModifiersEXT(long dpy, int format, int max_modifiers, long modifiers, long external_only, long num_modifiers) {
 		// EGLBoolean eglQueryDmaBufModifiersEXT (EGLDisplay dpy, EGLint format, EGLint max_modifiers, EGLuint64KHR *modifiers, EGLBoolean *external_only, EGLint *num_modifiers);
+		if(procQueryDmaBufModifiersEXT == 0L) {
+			if(max_modifiers > 0 && num_modifiers != 0L) MemoryUtil.memPutInt(num_modifiers, 0);
+			return EGL_TRUE;
+		}
 		return JNI.invokePPPPI(dpy, format, max_modifiers, modifiers, external_only, num_modifiers, procQueryDmaBufModifiersEXT);
 	}
 	
